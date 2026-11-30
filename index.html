@@ -30017,7 +30017,7 @@ html.kwr-embedded.kwr-fit body{transform-origin:0 0;}
   addEventListener('load', apply);
 
   /* Fit the whole report into the frame (see the kwr-fit CSS above). Re-checks when the report's
-     content changes (data loading, location filter) or the frame is resized. Never shrinks below 60%; past that it keeps the normal scrollbar. */
+     content changes (data loading, location filter) or the frame is resized. Never shrinks below 90%; past that it keeps full size with the normal scrollbar. */
   var root = document.documentElement, b = document.body, busy = false, timer = null, last = '';
   function reset(){ root.classList.remove('kwr-fit'); b.style.transform = ''; b.style.width = ''; }
   function fit(){
@@ -30027,7 +30027,7 @@ html.kwr-embedded.kwr-fit body{transform-origin:0 0;}
     try {
       var H = window.innerHeight;
       reset(); root.classList.add('kwr-measure');
-      var MIN = 0.6;                              /* below this text gets too small to read */
+      var MIN = 0.9;                              /* only a slight shrink; below this keep full size */
       var h = b.scrollHeight, s = 1, raw = 1;
       if (h > H + 2){
         raw = H / h; s = Math.max(MIN, raw);
