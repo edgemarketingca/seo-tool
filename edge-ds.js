@@ -593,7 +593,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('#osHub [data-osgo]'); if (!t) return;
   e.preventDefault(); e.stopImmediatePropagation();
   const k = t.dataset.osgo;
-  enter(k, t.closest('.osh-t') || t, () => { try{ EDGE_showHub(false); }catch(err){} try{ if (k === 'serp') OS().go('seo', 'serp'); else OS().go(k); }catch(err){} });
+  enter(k, t.closest('.osh-t') || t, () => { try{ EDGE_showHub(false); }catch(err){} try{ if (k === 'serp') OS().go('seo', 'serp'); else if (k === 'seo') OS().go('seo', 'seo'); else OS().go(k); }catch(err){} });
 }, true);
 
 

@@ -34,7 +34,7 @@
         '<div class="sv-chips"><label class="sv-chip sv-chip-sel"><svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.9a15.6 15.6 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3zm.8 2h2.9c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16zM8 8H5.1a8 8 0 0 1 4.3-3.6C8.8 5.5 8.4 6.7 8 8zm4 12c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4h-3.4z"/></svg><select data-in-region aria-label="Country and language"></select></label>' +
           '<span class="sv-chip" data-pcoord></span></div>' +
         '<div class="sv-radius"><span>Pin radius</span><input type="range" min="1" max="200" step="1" data-in-radius aria-label="Pin radius in km"/><b data-radius-l></b></div>' +
-        '<button type="button" class="sv-go" data-sv-go><span>Open this search</span><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M13.2 5.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 1 1-1.4-1.4l4.3-4.3H4a1 1 0 1 1 0-2h13.5l-4.3-4.3a1 1 0 0 1 0-1.4z"/></svg></button></div>';
+        '<button type="button" class="sv-go" data-sv-go><span>Open this search</span><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M13.2 5.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 1 1-1.4-1.4l4.3-4.3H4a1 1 0 1 1 0-2h13.5l-4.3-4.3a1 1 0 0 1 0-1.4z"/></svg></button><div class="sv-link" data-sv-link hidden></div></div>';
     anchor.parentElement.insertBefore(h, anchor);
   }
 
@@ -118,7 +118,7 @@
     dots = L.layerGroup().addTo(map);
     map.on('click', e => {
       setField('lat', e.latlng.lat.toFixed(7)); setField('lng', e.latlng.lng.toFixed(7));
-      if ($('loc') && !$('loc').value) setField('loc', '');
+      handPin(e.latlng.lat, e.latlng.lng);
       preview(); pulse(e.latlng);
     });
     el.addEventListener('mouseenter', () => map.scrollWheelZoom.enable());
@@ -126,6 +126,8 @@
     drawRecents(true); syncPin(true);
   }
 
+  /* The place box and the country follow a pin put down by hand (index.html). */
+  function handPin(lat, lng){ try{ if (typeof serpPinnedByHand === 'function') serpPinnedByHand(+lat.toFixed(7), +lng.toFixed(7)); }catch(e){} }
   function setField(id, v){ const f = $(id); if (!f) return; f.value = v; f.dispatchEvent(new Event('input', {bubbles: true})); f.dispatchEvent(new Event('change', {bubbles: true})); }
 
   function pulse(ll){
@@ -141,7 +143,7 @@
     const ll = [lat, lng];
     if (!pin){
       pin = L.marker(ll, {draggable: true, icon: L.divIcon({className: 'sv-pin', html: '<span></span>', iconSize: [28, 28], iconAnchor: [14, 28]})}).addTo(map);
-      pin.on('dragend', () => { const p = pin.getLatLng(); setField('lat', p.lat.toFixed(7)); setField('lng', p.lng.toFixed(7)); preview(); });
+      pin.on('dragend', () => { const p = pin.getLatLng(); setField('lat', p.lat.toFixed(7)); setField('lng', p.lng.toFixed(7)); handPin(p.lat, p.lng); preview(); });
     } else pin.setLatLng(ll);
     if (rad > 0 && rad < 2000000){
       if (!ring) ring = L.circle(ll, {radius: rad, color: '#E8772E', weight: 1.5, fillColor: '#E8772E', fillOpacity: .07, dashArray: '5 6'}).addTo(map);

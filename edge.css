@@ -4274,3 +4274,13 @@ textarea.eds-in{height:auto;min-height:84px;padding:10px 13px;resize:vertical;li
 .eds-mf small{color:var(--soft);font-size:12px}
 @media (max-width:640px){.eds-pick,.eds-row2,.eds-row3{grid-template-columns:1fr}.eds-steps button span.lb{display:none}.eds-pillars{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){.eds-card,.eds-pane,.eds-sec,.eds-modal,.eds-rise,html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .osh-t{animation:none !important}}
+
+/* Live SERP: the exact link that will open, right under the bar */
+.sv-link{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:12px;color:rgba(255,255,255,.75);}
+.sv-link[hidden]{display:none;}
+.sv-link a{color:#fff;font-weight:700;text-decoration:none;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 180px;}
+.sv-link a:hover{text-decoration:underline;}
+.sv-link-w{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.sv-link.warn .sv-link-w{color:#FBBF77;}
+.sv-link-c{font:inherit;font-size:11px;font-weight:700;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:4px 9px;cursor:pointer;}
+.sv-link-c:hover{background:rgba(255,255,255,.2);}

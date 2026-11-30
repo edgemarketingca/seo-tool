@@ -184,7 +184,9 @@ function go(sec, sub){
   routing = true;
   try{
     if (section === 'seo'){
-      const m = sub || localPref('seoSub') || 'seo';
+      /* Live SERP is its own pillar, so opening SEO without a sub-view never lands on it. */
+      const rem = localPref('seoSub');
+      const m = sub || (rem && rem !== 'serp' ? rem : 'seo');
       if (sub) localPref('seoSub', sub);
       origGo.call(window.EDGE, ['seo', 'gbp', 'serp'].indexOf(m) > -1 ? m : 'seo');
     } else if (section === 'report'){

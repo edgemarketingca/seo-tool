@@ -20238,9 +20238,42 @@ wireGeoFinder({
      sent. It stays editable. */
   canonical:'canonical',
   status:'geoStatus', out:'geoOut', region:'region',
-  after(){ updatePreview(); },
-  onClear(){ updatePreview(); }
+  after(r){
+    /* Remember which typed text this pin answers and which country it is in,
+       so "Open this search" never runs on a pin left over from another place. */
+    const loc = $('loc');
+    loc.dataset.geoFor = loc.value.trim();
+    const iso = (r && r.hit && typeof dfsCountryIso === 'function') ? dfsCountryIso(r.hit) : '';
+    if (iso) loc.dataset.geoIso = iso;
+    updatePreview();
+    const w = serpFindWait; serpFindWait = null; if (w) w(true);
+  },
+  onClear(){ delete $('loc').dataset.geoFor; updatePreview(); }
 });
+/* Resolves when the Find above lands a place (true) or gives up (false). */
+let serpFindWait = null;
+/* A pin put down or dragged on the Live SERP map is an exact spot: it drops
+   any named area, reads back what is there (so the place box and the
+   country both follow the pin), and counts as found. */
+let serpPinSeq = 0;
+async function serpPinnedByHand(lat, lng){
+  const loc = $('loc'), seq = ++serpPinSeq;
+  delete loc.dataset.geoArea; delete loc.dataset.geoBounds; delete loc.dataset.geoOsm;
+  $('canonical').value = '';
+  loc.dataset.geoFor = loc.value.trim();
+  updatePreview();
+  let hit = null;
+  try{ hit = await nominatimReverse(lat, lng, 14); }catch(e){}
+  if (seq !== serpPinSeq || !hit) return;
+  const a = hit.address || {};
+  const label = [a.city || a.town || a.village || a.hamlet || a.suburb || a.county, a.state || a.province || a.region, a.country].filter(Boolean).join(', ') || hit.display_name || '';
+  if (document.activeElement !== loc){ loc.value = label; loc.dispatchEvent(new Event('change', {bubbles: true})); }
+  loc.dataset.geoFor = loc.value.trim();
+  const iso = dfsCountryIso(hit);
+  if (iso){ loc.dataset.geoIso = iso; syncRegionSelect('region', iso); }
+  loc.dataset.geoLat = lat; loc.dataset.geoLng = lng;
+  updatePreview();
+}
 /* The keyword finder's Area box feeds DataForSEO, not a map pin, so this one
    also rewrites the field into the punctuation their API will accept. */
 wireGeoFinder({
@@ -20270,12 +20303,37 @@ function checkerPerPage(){
      on the page or the pages overlap. */
   return (n && n >= 10 && n <= 20) ? n : 10;
 }
+/* The country the found place is in, as Google's gl wants it. The region
+   menu only lists some countries, so the place itself decides: a pin in
+   Dallas searches as the US and a pin in Nairobi as Kenya, whatever the
+   menu was left on. */
+function checkerPlaceIso(){
+  const loc = $('loc');
+  if (!loc || !loc.dataset.geoIso) return '';
+  if (loc.value.trim() && loc.dataset.geoFor !== loc.value.trim()) return '';
+  return String(loc.dataset.geoIso).toUpperCase();
+}
+function checkerMarket(){
+  const region = REGIONS[$('region').value] || REGIONS[0];
+  const iso = checkerPlaceIso();
+  let gl = region.gl, hl = region.hl;
+  if (iso){
+    const same = c => (c === 'UK' ? 'GB' : c);
+    if (same(String(region.gl).toUpperCase()) !== same(iso)){
+      const i = (typeof regionIdxForCountry === 'function') ? regionIdxForCountry(iso) : -1;
+      hl = i > -1 ? REGIONS[i].hl : 'en';
+    }
+    gl = iso;
+  }
+  gl = $('gl').value.trim() || gl;
+  hl = $('hl').value.trim() || hl;
+  gl = String(gl).toLowerCase() === 'uk' ? 'gb' : String(gl).toLowerCase();
+  return {gl, hl};
+}
 function buildCheckerUrl(page){
   const q = $('q').value.trim();
   if (!q) return null;
-  const region = REGIONS[$('region').value] || REGIONS[0];
-  const hl = $('hl').value.trim() || region.hl;
-  const gl = $('gl').value.trim() || region.gl;
+  const {hl, gl} = checkerMarket();
   const lat = parseFloat($('lat').value), lng = parseFloat($('lng').value);
   const canonical = $('canonical').value.trim();
   const num = $('num').value.trim();
@@ -20322,14 +20380,32 @@ function renderSerpPager(){
     b.addEventListener('click', () => {
       serpPage = i;
       renderSerpPager(); updatePreview();
-      const u = buildCheckerUrl(i);
-      if (u){ try{ pushSerpRecent(); }catch(e){} window.open(u, '_blank', 'noopener'); }
+      serpOpen(i);
     });
     row.appendChild(b);
   }
 }
+/* The exact link, right under the search bar: what will open, and where. */
+function paintSerpLink(url){
+  const el = document.querySelector('.sv-hero [data-sv-link]');
+  if (!el) return;
+  if (!url){ el.hidden = true; el.innerHTML = ''; return; }
+  const loc = $('loc'), typed = loc.value.trim(), m = checkerMarket();
+  const stale = typed && loc.dataset.geoFor !== typed;
+  const pinned = checkerPinned() && !stale;
+  const where = stale ? 'Finds “' + typed + '” first' : pinned ? (typed || 'Pinned spot') : 'No place set';
+  const e = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  el.hidden = false;
+  el.classList.toggle('warn', !pinned);
+  el.innerHTML = '<a href="' + e(url) + '" target="_blank" rel="noopener noreferrer" data-sv-open title="' + e(url) + '">google.com/search?q=' + e($('q').value.trim()) + '</a>' +
+    '<span class="sv-link-w">' + e(where) + ' · ' + e(m.gl.toUpperCase()) + ' · ' + e(m.hl) + '</span>' +
+    '<button type="button" class="sv-link-c" data-sv-copy>Copy link</button>';
+  el.querySelector('[data-sv-open]').addEventListener('click', ev => { ev.preventDefault(); serpOpen(); });
+  el.querySelector('[data-sv-copy]').addEventListener('click', () => $('copyBtn').click());
+}
 function updatePreview(){
   const url = buildCheckerUrl();
+  try{ paintSerpLink(url); }catch(e){}
   const box = $('preview'), acts = $('previewActs');
   if (!url){ box.style.display = 'none'; acts.style.display = 'none'; renderSerpPager(); return; }
   box.innerHTML = '';
@@ -20354,12 +20430,40 @@ $('copyBtn').addEventListener('click', async () => {
   $('copyBtn').textContent = 'Copied';
   setTimeout(() => $('copyBtn').textContent = 'Copy link', 1500);
 });
-$('openBtn').addEventListener('click', () => { const u = buildCheckerUrl(); if (u) window.open(u, '_blank', 'noopener'); });
-$('goBtn').addEventListener('click', () => {
-  const u = buildCheckerUrl();
-  if (!u){ $('q').focus(); return; }
-  updatePreview(); window.open(u, '_blank', 'noopener');
-});
+$('openBtn').addEventListener('click', () => serpOpen());
+/* Every way of opening the search (the big button, Open link, the page
+   numbers) goes through here. A place typed but not found yet, or changed
+   since the last Find, is found first, so the tab opens on that place and
+   never on the previous pin. The tab is opened straight away and filled in
+   after, so browsers don't block it as a pop-up. */
+async function serpOpen(page){
+  if (!$('q').value.trim()){ $('q').focus(); return; }
+  const loc = $('loc'), typed = loc.value.trim();
+  if (typed && loc.dataset.geoFor !== typed){
+    const tab = window.open('about:blank', '_blank');
+    const ok = await new Promise(res => {
+      serpFindWait = res;
+      setTimeout(() => { if (serpFindWait === res){ serpFindWait = null; res(false); } }, 10000);
+      $('geocodeBtn').click();
+    });
+    const u = ok && loc.dataset.geoFor === typed ? buildCheckerUrl(page) : null;
+    if (!u){
+      if (tab) tab.close();
+      if (typeof toast === 'function') toast('Couldn’t pin “' + typed + '” yet. Check the place, press Find, then open the search.', 'err');
+      return;
+    }
+    updatePreview();
+    try{ pushSerpRecent(); }catch(e){}
+    if (tab){ try{ tab.opener = null; }catch(e){} tab.location.href = u; } else window.open(u, '_blank', 'noopener');
+    return;
+  }
+  const u = buildCheckerUrl(page);
+  if (!u) return;
+  updatePreview();
+  try{ pushSerpRecent(); }catch(e){}
+  window.open(u, '_blank', 'noopener');
+}
+$('goBtn').addEventListener('click', () => serpOpen());
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('goBtn').click(); });
 
 /* ==========================================================================
@@ -22592,7 +22696,7 @@ function seoOpenSnapshot(loc, k, c, liveUrl){
      the client's own result is marked. */
   const s = loc && loc.snap;
   const D = (() => { try{ const p = window.parent; if (p && p !== window && p.location.origin === location.origin && p.document.body) return p.document; }catch(e){} return document; })();
-  if (D !== document && !D.querySelector('link[href*="edge.css"]')){ const ln = D.createElement('link'); ln.rel = 'stylesheet'; ln.href = new URL('edge.css?v=11', location.href).href; D.head.appendChild(ln); }
+  if (D !== document && !D.querySelector('link[href*="edge.css"]')){ const ln = D.createElement('link'); ln.rel = 'stylesheet'; ln.href = new URL('edge.css?v=12', location.href).href; D.head.appendChild(ln); }
   const old = D.getElementById('seoSnap'); if (old) old.remove();
   const live = seoFreshUule(liveUrl || (loc && loc.sourceUrl ? seoRankPageUrl(loc) || loc.sourceUrl : '') || '');
   if (!s){ if (live) window.open(live, '_blank', 'noopener'); return; }
@@ -27079,6 +27183,11 @@ function renderSerpRecents(){
       $('lng').value = r.lng != null ? r.lng : '';
       $('canonical').value = r.canonical || '';
       if (r.regionIdx != null) $('region').value = r.regionIdx;
+      /* The saved pin is the answer for the saved place: reopen it as it was. */
+      const L0 = $('loc');
+      L0.dataset.geoFor = L0.value.trim();
+      if (r.iso) L0.dataset.geoIso = r.iso; else delete L0.dataset.geoIso;
+      if (r.canonical) L0.dataset.geoArea = '1'; else delete L0.dataset.geoArea;
       serpShowView('checker');
       if (typeof updatePreview === 'function') updatePreview();
       toast('Search restored', 'ok');
@@ -27099,6 +27208,7 @@ function pushSerpRecent(){
     lng: isNaN(lngRaw) ? null : lngRaw,
     canonical: $('canonical').value.trim(),
     regionIdx: $('region').value,
+    iso: (typeof checkerPlaceIso === 'function') ? checkerPlaceIso() : '',
     at: Date.now()
   };
   const key = r => (r.q || '').toLowerCase() + '|' + (r.lat || '') + '|' + (r.lng || '');
@@ -27107,8 +27217,8 @@ function pushSerpRecent(){
   if (state.serpRecents.length > 14) state.serpRecents.length = 14;
   save(); renderSerpRecents();
 }
-if ($('goBtn')) $('goBtn').addEventListener('click', () => { try{ pushSerpRecent(); }catch(e){} });
-if ($('openBtn')) $('openBtn').addEventListener('click', () => { try{ pushSerpRecent(); }catch(e){} });
+/* serpOpen() records the search once the place is pinned. */
+window.pushSerpRecent = pushSerpRecent;
 if ($('serpClearRecents')) $('serpClearRecents').addEventListener('click', () => {
   ensureSeoState();
   if (!state.serpRecents.length) return;
@@ -29871,9 +29981,9 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 <script src="edge-ui.js"></script>
 <script src="maintenance.js?v=20261126b"></script>
 <script src="report-nav.js?v=20261106b"></script>
-<script src="edge-os.js?v=12"></script>
+<script src="edge-os.js?v=13"></script>
 <script src="edge-viz.js?v=2"></script>
-<script src="edge-serp-viz.js?v=2"></script>
+<script src="edge-serp-viz.js?v=3"></script>
 <script src="edge-wild.js?v=3"></script>
 <script src="edge-aa.js?v=6"></script>
 <style>/* Keyword report inside AgencyAnalytics (or any iframe): the whole report is its own scroll area.
@@ -29902,11 +30012,11 @@ html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;backgro
 })();
 </script>
 <!-- edge.css: the one stylesheet for the team tool (components, then the EDGE design system at the end). -->
-<link rel="stylesheet" href="edge.css?v=11"/>
+<link rel="stylesheet" href="edge.css?v=12"/>
 <script src="calm.js?v=2"></script>
 <script src="quiet.js?v=2"></script>
 <script src="edge-premium.js?v=1"></script>
-<script src="edge-ds.js?v=6"></script>
+<script src="edge-ds.js?v=7"></script>
 <script src="gbp-preview.js?v=2"></script>
 </body>
 </html>
