@@ -31,7 +31,11 @@
   const monthName = (y, m, short) => new Date(Date.UTC(y, m, 1, 12)).toLocaleDateString('en-CA', {month: short ? 'short' : 'long', year: short ? undefined : 'numeric', timeZone: 'UTC'});
   /* The last full calendar month, and the five before it */
   function months(n){
-    const t = new Date(), out = [];
+    /* One-time override (Nov 30 2026): treat November 2026 as the report month from
+       Nov 1 2026 until Dec 31 2026, so November shows before the month ends. From Dec 1
+       this is identical to the normal rule (last full month). Safe to delete after 2026. */
+    const now = new Date();
+    const t = (now >= new Date(2026, 10, 1) && now < new Date(2027, 0, 1)) ? new Date(2026, 11, 1) : now, out = [];
     for (let i = n; i >= 1; i--){ const d = new Date(t.getFullYear(), t.getMonth() - i, 1); out.push({y: d.getFullYear(), m: d.getMonth()}); }
     return out.map(x => Object.assign(x, monthRange(x.y, x.m), {label: monthName(x.y, x.m, true), name: monthName(x.y, x.m)}));
   }
