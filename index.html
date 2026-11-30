@@ -29994,6 +29994,12 @@ html.kwr-embedded body{height:100%;overflow-x:hidden;overflow-y:auto;-webkit-ove
 html.kwr-embedded body::-webkit-scrollbar{width:10px;}
 html.kwr-embedded body::-webkit-scrollbar-thumb{background:#c3ccd4;border-radius:8px;border:2px solid #fafafa;background-clip:padding-box;}
 html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;background-clip:padding-box;}
+/* Fit mode (Nov 30 2026): AgencyAnalytics blocks mouse input on embeds (pointer-events:none) and prints
+   the frame at a fixed height, so an inner scrollbar can't be used and hides rows in the PDF. When the
+   report is taller than its frame, it is scaled down to fit instead: no scrollbar, every row visible. */
+html.kwr-embedded.kwr-measure body,
+html.kwr-embedded.kwr-fit body{height:auto;overflow:visible;}
+html.kwr-embedded.kwr-fit body{transform-origin:0 0;}
 </style>
 <script>/* Turns that on only for the keyword report shown inside another page (an iframe).
    Opened on its own it scrolls like any page. */
@@ -30009,6 +30015,39 @@ html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;backgro
   apply();
   new MutationObserver(apply).observe(document.body, {attributes: true, attributeFilter: ['class']});
   addEventListener('load', apply);
+
+  /* Fit the whole report into the frame (see the kwr-fit CSS above). Re-checks when the report's
+     content changes (data loading, location filter) or the frame is resized. Never shrinks below 50%. */
+  var root = document.documentElement, b = document.body, busy = false, timer = null, last = '';
+  function reset(){ root.classList.remove('kwr-fit'); b.style.transform = ''; b.style.width = ''; }
+  function fit(){
+    if (busy) return;
+    if (!root.classList.contains('kwr-embedded')){ if (root.classList.contains('kwr-fit')) reset(); return; }
+    busy = true;
+    try {
+      var H = window.innerHeight;
+      reset(); root.classList.add('kwr-measure');
+      var h = b.scrollHeight, s = 1;
+      if (h > H + 2){
+        s = Math.max(0.5, H / h);
+        for (var i = 0; i < 3; i++){             /* a wider layout wraps less, so re-measure */
+          b.style.width = (100 / s) + 'vw';
+          h = b.scrollHeight;
+          s = Math.max(0.5, Math.min(1, (H - 2) / h));
+        }
+      }
+      root.classList.remove('kwr-measure');
+      if (s < 1){ s = Math.max(0.5, s * 0.99); b.style.width = (100 / s) + 'vw'; b.style.transform = 'scale(' + s + ')'; root.classList.add('kwr-fit'); }
+      else reset();
+      last = H + 'x' + h;
+    } finally { busy = false; }
+  }
+  function soon(){ clearTimeout(timer); timer = setTimeout(fit, 250); }
+  new MutationObserver(function(){ if (!busy) soon(); }).observe(b, {childList: true, subtree: true, characterData: true});
+  addEventListener('resize', soon);
+  addEventListener('load', soon);
+  var n = 0, iv = setInterval(function(){ fit(); if (++n > 15) clearInterval(iv); }, 2000);
+  soon();
 })();
 </script>
 <!-- edge.css: the one stylesheet for the team tool (components, then the EDGE design system at the end). -->
