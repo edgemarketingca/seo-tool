@@ -98,6 +98,9 @@
     pill.style.left = btn.offsetLeft + 'px'; pill.style.width = btn.offsetWidth + 'px';
   }
   if (!AUTO) document.addEventListener('click', e => {
+    /* smooth-nav.js now owns screen changes (one cross-fade); two layers each holding and replaying the same
+       click swallowed it, so Team tracker and the tool tabs did nothing (Dec 1, 2026) */
+    if (window.EDGE_smoothNav) return;
     if (replaying || RM() || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (document.body.classList.contains('report-mode') || document.body.classList.contains('embed-mode')) return;
     for (const [sel, kind, wait] of RULES){

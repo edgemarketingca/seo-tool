@@ -84,14 +84,19 @@ document.addEventListener('click', e => {
   if (!el || el.disabled || el.closest('[role=dialog],.modal,.claude-acts,.trk-panel') || !document.body.contains(el)) return;
   if (el.classList.contains('on') && !el.classList.contains('os-sub-trk')) return;   /* already here: nothing to fade */
   e.preventDefault(); e.stopImmediatePropagation();
+  /* The same click goes through as a fresh event, a moment later. el.click() was not enough: Chrome can run
+     the transition's callback while the first click is still being handled, and then ignores a click() on an
+     element that is already mid-click, so the button did nothing (Dec 1, 2026: Team tracker wouldn't open). */
+  const replay = () => {
+    replaying = true;
+    try{ el.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, composed: true, view: window, detail: 1})); }
+    finally{ replaying = false; }
+  };
   let t;
   try{
-    t = document.startViewTransition(() => {
-      replaying = true;
-      try{ el.click(); }finally{ replaying = false; }
-    });
+    t = document.startViewTransition(() => new Promise(res => setTimeout(() => { try{ replay(); }finally{ res(); } }, 0)));
   }catch(err){
-    replaying = true; try{ el.click(); }finally{ replaying = false; }
+    setTimeout(replay, 0);
     return;
   }
   /* a transition the browser skips (tab hidden, another one running) still happens, just without the fade */
