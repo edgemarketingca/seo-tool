@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root{ --ink:#1d2433; --ink2:#5b6476; --line:#e6e8ee; --brand:#eb6834; --ok:#0f7a58; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; width:380px; font:13px/1.4 -apple-system, "Segoe UI", Arial, sans-serif; color:var(--ink); }
+  header{ display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); }
+  header b{ font-size:14px; } header small{ color:var(--ink2); margin-left:auto; }
+  .main{ padding:12px 14px; }
+  button{ font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:#fff; padding:7px 10px; }
+  #save{ width:100%; background:var(--brand); color:#fff; border:0; font-weight:600; padding:11px; font-size:14px; }
+  #save:disabled{ background:#c9ccd4; cursor:default; }
+  .hint{ color:var(--ink2); font-size:12px; margin-top:6px; }
+  #status{ margin-top:10px; padding:9px 10px; border-radius:8px; background:#f5f6f9; display:none; }
+  #status.ok{ background:#e7f5ef; } #status.err{ background:#fdecea; }
+  #status.warn{ background:#fff6e5; }
+  h3{ margin:16px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink2); display:flex; align-items:center; }
+  h3 span{ margin-left:auto; text-transform:none; letter-spacing:0; }
+  ul{ list-style:none; margin:0; padding:0; max-height:250px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  li{ padding:8px 10px; border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:flex-start; }
+  li:last-child{ border-bottom:0; }
+  li .t{ flex:1; min-width:0; } li .q{ font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li .m{ color:var(--ink2); font-size:11.5px; }
+  .pill{ display:inline-block; font-size:10.5px; padding:1px 6px; border-radius:10px; background:#eef0f4; color:var(--ink2); margin-right:4px; }
+  .pill.hit{ background:#fdeee6; color:#b4471a; } .pill.lk{ background:#e7f5ef; color:var(--ok); }
+  li button{ padding:3px 7px; font-size:11px; }
+  .row{ display:flex; gap:6px; margin-top:8px; } .row button{ flex:1; }
+  .empty{ padding:14px; color:var(--ink2); text-align:center; }
+</style>
+</head>
+<body>
+<header><b>EDGE Snapshot</b><small id="clients">…</small></header>
+<div class="main">
+  <button id="save" disabled>Save this Google page</button>
+  <div class="hint" id="tip">Search on Google, go to the page your client is on, then press this (or Alt+Shift+S).</div>
+  <div id="status"></div>
+  <h3>Saved pages <span id="count"></span></h3>
+  <ul id="list"></ul>
+  <div class="row"><button id="export">Export backup (.json)</button><button id="refresh">Refresh client list</button></div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>
