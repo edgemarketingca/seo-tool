@@ -650,9 +650,11 @@ const Channels = {
     const o = (settings().links || {})[this.key(a.source, a.id)];
     if (o === 'none') return null;
     if (o) return seoClients().find(c => c.id === o) || null;
-    const n = norm(a.clientName || a.name), d = normDomain(a.website || '');
+    /* Spaces are ignored too: "Electro Gas" in Google Ads is the client "Electrogas". */
+    const n = norm(a.clientName || a.name), d = normDomain(a.website || ''), tight = s => s.replace(/ /g, ''), nt = tight(n);
     return seoClients().find(c => (d && normDomain(c.website) === d)) || seoClients().find(c => norm(c.name) === n) ||
-      seoClients().find(c => { const cn = norm(c.name); return cn.length > 3 && (n.indexOf(cn) > -1 || cn.indexOf(n) > -1); }) || null;
+      seoClients().find(c => tight(norm(c.name)) === nt) ||
+      seoClients().find(c => { const cn = norm(c.name), ct = tight(cn); return cn.length > 3 && (n.indexOf(cn) > -1 || cn.indexOf(n) > -1 || (ct.length > 3 && nt.length > 3 && (nt.indexOf(ct) > -1 || ct.indexOf(nt) > -1))); }) || null;
   },
   setLink(a, clientId){ const L = Object.assign({}, settings().links || {}); L[this.key(a.source, a.id)] = clientId || 'none'; setSetting('links', L); },
   forClient(c){
@@ -1018,7 +1020,7 @@ const Ads = {
       ((cur.keywords || []).length || (cur.searchTerms || []).length ? '<div class="adv-two">' +
         ((cur.keywords || []).length ? '<div class="adv-card"><div class="adv-ch"><b>Top keywords</b><span class="adv-sub">by clicks</span></div>' + AdViz.bars(cur.keywords.map(k => [k.keyword, num(k.clicks), fmt(k.clicks) + ' clicks' + (num(k.conversions) ? ' · ' + fmt(k.conversions) + ' conv.' : '')]), '#4285F4') + '</div>' : '') +
         ((cur.searchTerms || []).length ? '<div class="adv-card"><div class="adv-ch"><b>What people searched</b><span class="adv-sub">search terms</span></div>' + AdViz.cloud(cur.searchTerms) + '</div>' : '') + '</div>' : '') +
-      '<div class="adv-card"><div class="adv-ch"><b>Client</b></div><div class="os-form"><select class="os-sel" data-link><option value="">Not linked</option>' + seoClients().slice().sort((x, y) => String(x.name).localeCompare(String(y.name))).map(s2 => '<option value="' + esc(s2.id) + '"' + (c && c.id === s2.id ? ' selected' : '') + '>' + esc(s2.name) + '</option>').join('') + '</select>' +
+      '<div class="adv-card"><div class="adv-ch"><b>Client</b></div><div class="os-form"><select class="os-sel" data-link><option value="">Not linked</option>' + (c ? '' : '<option value="__new">+ Add “' + esc(a.clientName || a.name) + '” as a new client</option>') + seoClients().slice().sort((x, y) => String(x.name).localeCompare(String(y.name))).map(s2 => '<option value="' + esc(s2.id) + '"' + (c && c.id === s2.id ? ' selected' : '') + '>' + esc(s2.name) + '</option>').join('') + '</select>' +
       '<div class="os-note">Linking puts this account’s numbers in the client’s reports and uses the client’s logo here.</div></div></div></div>' +
       '<div class="os-df"><button type="button" class="os-btn go" data-task>' + ICON.tasks + 'Add a task</button>' + (a.url ? '<a class="os-btn" href="' + esc(a.url) + '" target="_blank" rel="noopener">Open in ' + esc(SOURCES[src].l) + ' ' + ICON.ext + '</a>' : '') + '</div>', {wide: true});
     const mc = d.querySelector('[data-mchart]');
@@ -1026,7 +1028,12 @@ const Ads = {
     drawM('spend');
     d.querySelectorAll('[data-mseg] button').forEach(bt => bt.addEventListener('click', () => { d.querySelectorAll('[data-mseg] button').forEach(x => x.classList.toggle('on', x === bt)); drawM(bt.dataset.k); }));
     AdViz.wireTips(d);
-    d.querySelector('[data-link]').addEventListener('change', e => { Channels.setLink(a, e.target.value); FX.toast(e.target.value ? 'Linked to ' + e.target.selectedOptions[0].text : 'Unlinked', e.target.value ? 'ok' : 'del'); this.render(); });
+    d.querySelector('[data-link]').addEventListener('change', e => {
+      if (e.target.value === '__new'){
+        try{ const nc = Channels.addAdsClient(a); FX.toast('Added ' + nc.name + ' to ' + ADS_FOLDER + ' and linked it', 'ok'); }catch(err){ FX.toast(String(err && err.message || err), 'err'); }
+        Drawer.close(); this.render(); return;
+      }
+      Channels.setLink(a, e.target.value); FX.toast(e.target.value ? 'Linked to ' + e.target.selectedOptions[0].text : 'Unlinked', e.target.value ? 'ok' : 'del'); this.render(); });
     d.querySelector('[data-task]').addEventListener('click', () => Tasks.open({title: (c ? c.name : a.name) + ' — Google Ads: ' + (att[0] ? att[0].t : 'review account'), notes: att.map(x => '• ' + x.t).join('\n')}));
   }
 };

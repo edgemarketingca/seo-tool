@@ -11686,7 +11686,12 @@ async function cloudSave(){
          parts (which is how the cloud copy tore on Oct 29, 2026), and the set
          before is kept as a fallback copy until the next save. */
       const setId = rev.replace(/[^A-Za-z0-9]/g, '_');
-      for (let i = 0; i < chunks.length; i++) await col.doc(STATE_CHUNK_PREFIX + '_' + setId + '_' + i).set({part: chunks[i]});
+      /* Parts go up together, not one after another. Sent in a row, a large
+         workspace (19 parts, ~1.4 s each) took ~27 s, so any other open session
+         saving more often than that always committed first and this save was
+         stale every time: on Dec 1, 2026 a second session's edits never reached
+         the cloud at all. The header switch below still makes it atomic. */
+      await Promise.all(chunks.map((part, i) => col.doc(STATE_CHUNK_PREFIX + '_' + setId + '_' + i).set({part})));
       head.format = 'chunked-json-v2';
       head.set = setId;
       let prevHead = null;
