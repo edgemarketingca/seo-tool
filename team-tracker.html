@@ -741,7 +741,7 @@ main{padding:18px 22px 22px}
 <datalist id="clientList"></datalist>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="team-tracker-sync.js?v=1"></script>
+<script src="team-tracker-sync.js?v=2"></script>
 <script>
 (function(){
 "use strict";
@@ -1554,17 +1554,20 @@ const nested=v=>Array.isArray(v)?v.some(x=>Array.isArray(x)||nested(x)):(v&&type
 function enc(d){if(!d||typeof d!=="object")return d;const o={};for(const k in d){const v=d[k];o[k]=(v&&typeof v==="object"&&nested(v))?{__json:JSON.stringify(v)}:v;}return o;}
 function dec(d){if(!d||typeof d!=="object")return d;const o={};for(const k in d){const v=d[k];if(v&&typeof v==="object"&&typeof v.__json==="string"){try{o[k]=JSON.parse(v.__json);continue;}catch(_){}}o[k]=v;}return o;}
 const wrapSnap=s=>({exists:s.exists,id:s.id,metadata:s.metadata||{},data:()=>dec(s.data())});
-function makeDb(fdb,uid){
+function makeDb(fdb,uid,plain){
   const root="users/"+uid+"/";
+  /* the tool's Firestore lives in the page around this frame and refuses objects made here, so every write is copied over first */
+  const P=plain||(x=>x);
+  const encW=d=>P(enc(d));
   const map=p=>{const s=String(p).split("/");s[0]="tracker_"+s[0];return root+s.join("/");};
   const wrapDoc=r=>({_r:r,id:r.id,
-    set:(d,o)=>o?r.set(enc(d),o):r.set(enc(d)),update:d=>r.update(enc(d)),delete:()=>r.delete(),
+    set:(d,o)=>o?r.set(encW(d),o):r.set(encW(d)),update:d=>r.update(encW(d)),delete:()=>r.delete(),
     onSnapshot:(next,err)=>r.onSnapshot(s=>next(wrapSnap(s)),err)});
   return {
     doc:p=>wrapDoc(fdb.doc(map(p))),
     collection:n=>{const c=fdb.collection(map(n));return {doc:id=>wrapDoc(id?c.doc(id):c.doc()),
       onSnapshot:(next,err)=>c.onSnapshot(q=>next({docs:q.docs.map(wrapSnap),metadata:q.metadata||{},size:q.size}),err)};},
-    batch:()=>{const b=fdb.batch();return {set:(w,d,o)=>(o?b.set(w._r,enc(d),o):b.set(w._r,enc(d))),update:(w,d)=>b.update(w._r,enc(d)),delete:w=>b.delete(w._r),commit:()=>b.commit()};}
+    batch:()=>{const b=fdb.batch();return {set:(w,d,o)=>(o?b.set(w._r,encW(d),o):b.set(w._r,encW(d))),update:(w,d)=>b.update(w._r,encW(d)),delete:w=>b.delete(w._r),commit:()=>b.commit()};}
   };
 }
 function makeUser(host){
@@ -1607,10 +1610,10 @@ function paintSync(){
   $("#syncNow").disabled=syncing||!canWrite;
 }
 async function runSync(force){
-  if(syncing||!hostRef||!window.EdgeTrackerSync||!canWrite)return;
+  if(syncing||!hostRef||!(hostRef.sync||window.EdgeTrackerSync)||!canWrite)return;
   syncing=true;paintSync();
   try{
-    const r=await EdgeTrackerSync.run({fdb:hostRef.db(),uid:hostRef.uid(),key:hostRef.key&&hostRef.key(),who:hostRef.me&&hostRef.me(),force});
+    const r=hostRef.sync?await hostRef.sync({force}):await EdgeTrackerSync.run({fdb:hostRef.db(),uid:hostRef.uid(),key:hostRef.key&&hostRef.key(),who:hostRef.me&&hostRef.me(),force});
     if(force&&r&&r.ok)toast("Synced "+r.month+": "+r.added+" new, "+r.updated+" updated"+(r.archived?", "+r.archived+" from last month put away":"")+(r.sweepAdded?", "+r.sweepAdded+" new content sweep":"")+".");
     else if(force&&r&&r.error)toast(r.error);
   }catch(e){if(force)toast("The sync didn't finish: "+e.message);}
@@ -1628,7 +1631,7 @@ $("#lanes").replaceChildren(el("div",{class:"empty",text:"Loading the board…"}
   const start=()=>{
     const fdb=host.db(),uid=host.uid();
     if(!fdb||!uid){banner("Sign in to the SEO tool to see and update the board.");$("#lanes").replaceChildren();return false;}
-    db=makeDb(fdb,uid);user=makeUser(host);hostRef=host;
+    db=makeDb(fdb,uid,host.plain);user=makeUser(host);hostRef=host;
     $("#syncNow").addEventListener("click",()=>runSync(true));
     const extra=host.clients?host.clients():[];
     if(extra.length){const dl=$("#clientList");const have=new Set([...dl.options].map(o=>o.value.toLowerCase()));extra.forEach(n=>{if(n&&!have.has(n.toLowerCase())){have.add(n.toLowerCase());dl.append(el("option",{value:n}));}});}

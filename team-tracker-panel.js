@@ -30,6 +30,10 @@ window.EDGE_TRACKER_HOST = {
     return (tm && tm.name) || (mail.split('@')[0] || '').replace(/^./, c => c.toUpperCase()) || null;
   },
   key: () => { try{ return firebaseConfig.apiKey; }catch(e){ return null; } },
+  /* Firestore only takes objects made in this page: anything the tracker frame saves is copied here first. */
+  plain: v => JSON.parse(JSON.stringify(v)),
+  /* the sync runs in this page too, so everything it writes is this page's own */
+  sync: o => window.EdgeTrackerSync ? EdgeTrackerSync.run(Object.assign({fdb: fbDb, uid: fbUid, key: firebaseConfig.apiKey, who: window.EDGE_TRACKER_HOST.me()}, JSON.parse(JSON.stringify(o || {})))) : Promise.resolve({skipped: 'no sync'}),
   close: () => close()
 };
 
@@ -85,7 +89,7 @@ function open(){
   if (!frame){
     frame = document.createElement('iframe');
     frame.title = 'SEO team tracker';
-    frame.src = 'team-tracker.html?v=2';
+    frame.src = 'team-tracker.html?v=3';
     frame.addEventListener('load', () => {
       const l = $('trkLoad'); if (l) l.classList.add('gone');
       /* Escape inside the tracker closes the panel too, unless one of its own dialogs is open. */
