@@ -22471,6 +22471,8 @@ function seoMaxReads(){
    setting says ("Fix previews" needs results pages, which Search Console
    doesn't have). */
 let seoSourceOverride = null;
+/* Set during "Fix previews": a miss leaves a hand-entered rank alone. */
+let seoKeepManual = false;
 function seoRankSource(){
   if (seoSourceOverride) return seoSourceOverride;
   const s = state.settings.seoRankSource;
@@ -22719,6 +22721,8 @@ function seoSnapShowsRank(snap, rank){
    DataForSEO scan fills each one in with the real page, whatever page that is. */
 function seoNeedsPreview(loc){
   if (!loc || !loc.label || !loc.label.trim() || loc.rank == null) return false;
+  /* A typed rank Fix previews already tried, and couldn't find a page for. */
+  if (loc.manual && loc.manualChecked && loc.manualChecked > (loc.checkedAt || 0)) return false;
   if (loc.manual || !seoSnapShowsRank(loc.snap, loc.rank)) return true;
   return Number(loc.rank) === 0 && loc.snap && loc.snap.src === 'chrome' && (Number(loc.snap.n) || 0) < 50;
 }
@@ -23638,6 +23642,15 @@ async function seoScanOne(client, kw, loc, hooks){
     /* A position that was there last time is not taken away by a check that
        didn't get to finish its re-reads. The row keeps the old number and
        says why. */
+    /* "Fix previews" never replaces a rank someone typed in with "not found".
+       The search couldn't show the site, so there's no page to save: the row
+       keeps the typed number, says why, and stops asking to be fixed. */
+    if (!found && seoKeepManual && loc.manual && loc.rank > 0){
+      loc.manualChecked = Date.now();
+      loc.error = 'Google\u2019s results for this location (' + organic.length + ' read) didn\u2019t show the site, so there\u2019s no page to preview. ' +
+        'Your hand-entered #' + loc.rank + ' has been kept; scan it normally to replace it.';
+      return 'error';
+    }
     if (!found && !weak && loc.rank > 0 && data.reads < data.readsMax){
       loc.error = 'Only ' + data.reads + ' of ' + data.readsMax + ' reads came back and none of them found the site, ' +
         'so the last position (#' + loc.rank + ') has been kept. Scan again to confirm.';
@@ -26562,9 +26575,9 @@ $('seoFixPreviewsBtn').addEventListener('click', async () => {
   if (!pairs.length){ seoPaintFixPreviews(c); return; }
   if (!providerReady()){ toast('Add your DataForSEO or Serper login on GBP Locations → step 4 first — previews are read through it, not your browser.', 'err'); return; }
   pairs.forEach(p => { p.k.chromePick = false; });
-  seoSourceOverride = 'live';
+  seoSourceOverride = 'live'; seoKeepManual = true;
   try{ await seoScanAndRender(c, pairs); }
-  finally{ seoSourceOverride = null; }
+  finally{ seoSourceOverride = null; seoKeepManual = false; }
   save(); renderSeoKeywords();
   const left = seoFixPreviewPairs(c).length;
   toast(left ? (pairs.length - left) + ' preview' + (pairs.length - left === 1 ? '' : 's') + ' fixed; ' + left + ' still couldn’t be read — see the rows for why.' : 'Previews fixed.' + ((c.reportOpts && c.reportOpts.autoPublish) ? ' The client’s link updates itself.' : ' Share the report again so the client’s link picks them up.'));
