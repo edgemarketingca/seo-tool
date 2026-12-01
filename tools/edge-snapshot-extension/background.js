@@ -15,6 +15,9 @@ const isSerp = u => { try{ const x = new URL(u); return /(^|\.)google\.(com|ca)$
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- your clients, read from the EDGE tool ----------
+   Only the client open in the SEO tool is looked for and highlighted, so a
+   report for one client shows that client alone. With no client open, every
+   client is looked for.
    Whenever a seo.edgemarketing.ca tab is open (and signed in), the client
    list is read from it: names, websites, extra matching domains and names,
    and every tracked keyword with its locations. It's kept here so saving
@@ -26,17 +29,18 @@ async function refreshClients(){
       const [{result}] = await chrome.scripting.executeScript({target: {tabId: t.id}, world: 'MAIN', func: () => {
         try{
           if (typeof state === 'undefined' || !Array.isArray(state.seoClients)) return null;
-          return state.seoClients.filter(c => c && !c.archived).map(c => ({
+          return {activeId: state.activeSeoClientId || null, list: state.seoClients.filter(c => c && !c.archived).map(c => ({
             id: c.id, name: c.name || '', website: c.website || '',
             domains: (c.matchProfile && c.matchProfile.domains) || [],
             names: (c.matchProfile && c.matchProfile.names) || [],
-            keywords: (c.keywords || []).map(k => ({id: k.id, text: k.text || '', locs: (k.locations || []).map(l => ({id: l.id, label: l.label || ''}))}))
-          }));
+            keywords: (c.keywords || []).map(k => ({id: k.id, text: k.text || '', locs: (k.locations || []).map(l => ({id: l.id, label: l.label || '', lat: l.lat != null ? l.lat : null, lng: l.lng != null ? l.lng : null}))}))
+          }))};
         }catch(e){ return null; }
       }});
-      if (Array.isArray(result) && result.length){
-        await chrome.storage.local.set({clients: result, clientsAt: Date.now()});
-        return {ok: true, n: result.length};
+      if (result && Array.isArray(result.list) && result.list.length){
+        const active = result.list.find(c => c.id === result.activeId) || null;
+        await chrome.storage.local.set({clients: result.list, activeId: active ? active.id : null, clientsAt: Date.now()});
+        return {ok: true, n: result.list.length, active: active ? active.name : null};
       }
     }catch(e){}
   }
@@ -150,6 +154,39 @@ async function readGooglePage(clients){
   if (srcEl){ let b = srcEl; for (let i = 0; i < 6 && b && !/\S\s+-\s+\S/.test(T(b)); i++) b = b.parentElement; googleLoc = clip(T(b || srcEl).replace(/\s*-?\s*Update location.*$/i, '').trim(), 120); }
   const sp = new URLSearchParams(location.search);
 
+  /* Where each result and the map pack sat on the page, top to bottom, so
+     the snapshot puts the map pack between the right results. */
+  const placed = resEls.map((r, i) => ({el: r.el, set: v => { out.organic[i].abs = v; }}))
+    .concat(packEls.map((p, i) => ({el: p.el, set: v => { out.pack[i].abs = v; }})));
+  placed.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1).forEach((x, i) => x.set(i + 1));
+
+  /* The client in the AI Overview: their name marked, their cited sources outlined. */
+  const aiHits = [];
+  if (aiHead && cl.length){
+    let box = aiHead; for (let i = 0; i < 8 && box && T(box).length < 220; i++) box = box.parentElement;
+    if (box){
+      document.querySelectorAll('mark.edge-snap-ai').forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
+      cl.forEach(x => {
+        const names = [x.c.name].concat(x.c.names || []).filter(n => n && n.trim().length > 3);
+        const re = names.length ? new RegExp('(' + names.map(n => n.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')).join('|') + ')(\\s*(&|and)\\s*\\w+)?', 'i') : null;
+        const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        const nodes = []; let n; while ((n = walker.nextNode())) nodes.push(n);
+        let named = false;
+        nodes.forEach(t => {
+          if (!re || !t.parentElement || t.parentElement.closest('script,style,.edge-snap-mark')) return;
+          const m = re.exec(t.nodeValue); if (!m) return;
+          const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+          const mk = document.createElement('mark'); mk.className = 'edge-snap-ai';
+          mk.style.cssText = 'background:#eb6834;color:#fff;border-radius:4px;padding:0 3px';
+          try{ r.surroundContents(mk); named = true; }catch(e){}
+        });
+        const cited = [...box.querySelectorAll('a[href^="http"]')].filter(a => { const u = clean(a.href); return u && whoByUrl(u) === x.c; });
+        cited.forEach(a => { a.style.outline = '2px solid #eb6834'; a.style.outlineOffset = '2px'; a.style.borderRadius = '8px'; });
+        if (named || cited.length) aiHits.push({cid: x.c.id, name: x.c.name, named, cited: cited.length});
+      });
+    }
+  }
+
   /* Your clients on this page, highlighted for the screenshot. */
   const hits = [];
   resEls.forEach(r => { if (r.who) hits.push({kind: 'web', cid: r.who.id, name: r.who.name, pos: r.pos, el: r.el}); });
@@ -172,7 +209,7 @@ async function readGooglePage(clients){
     q: query, page: pageNo, start: base, gl: sp.get('gl') || '', hl: sp.get('hl') || '',
     neutral: sp.get('pws') === '0', pinned: !!sp.get('uule'), googleLoc,
     organic: out.organic, pack: out.pack, paa: out.paa, rel: out.rel, ads: out.ads, chips: out.chips, ai: out.ai || null, next: out.next,
-    hits: hits.map(h => ({kind: h.kind, cid: h.cid, name: h.name, pos: h.pos}))
+    hits: hits.map(h => ({kind: h.kind, cid: h.cid, name: h.name, pos: h.pos})), aiHits
   };
 }
 
@@ -180,26 +217,53 @@ async function readGooglePage(clients){
    keywords (case, spacing and punctuation ignored). */
 function suggestLink(snap, clients){
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  /* "Exact": the same letters in the same order; capitals and extra spaces don't count. */
+  const exact = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const q = norm(snap.q);
   const order = (snap.hits || []).map(h => h.cid);
   const pool = (clients || []).slice().sort((a, b) => (order.indexOf(a.id) < 0 ? 99 : order.indexOf(a.id)) - (order.indexOf(b.id) < 0 ? 99 : order.indexOf(b.id)));
   for (const c of pool){
     for (const k of (c.keywords || [])){
       if (norm(k.text) !== q) continue;
-      const loc = k.locs.find(l => snap.googleLoc && norm(snap.googleLoc).indexOf(norm(l.label)) > -1) || k.locs[0] || null;
-      return {cid: c.id, client: c.name, kid: k.id, kw: k.text, lid: loc ? loc.id : null, loc: loc ? loc.label : ''};
+      const byLoc = k.locs.find(l => snap.googleLoc && l.label && norm(snap.googleLoc).indexOf(norm(l.label)) > -1);
+      const loc = byLoc || (k.locs.length === 1 ? k.locs[0] : null);
+      return {cid: c.id, client: c.name, kid: k.id, kw: k.text, lid: loc ? loc.id : null, loc: loc ? loc.label : '', ll: loc && loc.lat != null ? [loc.lat, loc.lng] : null,
+        exact: exact(k.text) === exact(snap.q), locSure: !!loc, locs: k.locs.length};
     }
   }
   return null;
 }
 
+/* Sends a saved page into the EDGE tool for its keyword: the tool matches
+   and saves it with EDGE_chromeRecord, exactly like one of its own Chrome
+   checks, so the row gets the rank, history and the "view the search" page. */
+async function linkInTool(snap){
+  const sg = snap.suggest;
+  if (!sg || !sg.lid) return {ok: false, error: 'no keyword'};
+  const [tab] = await chrome.tabs.query({url: 'https://seo.edgemarketing.ca/*'});
+  if (!tab) return {ok: false, error: 'Open seo.edgemarketing.ca to link it.'};
+  const page = {organic: snap.organic, pack: snap.pack, paa: snap.paa, rel: snap.rel, ads: snap.ads, chips: snap.chips, ai: snap.ai, pages: snap.page, exhausted: !snap.next};
+  try{
+    const [r] = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: 'MAIN', args: [sg.cid, sg.kid, sg.lid, page],
+      func: async (cid, kid, lid, page) => {
+        if (typeof window.EDGE_chromeRecord !== 'function') return {status: 'error', error: 'The EDGE tool isn\u2019t ready (signed out?).'};
+        try{ return await window.EDGE_chromeRecord(cid, kid, lid, page); }catch(e){ return {status: 'error', error: String(e && e.message || e)}; }
+      }});
+    const res = r && r.result;
+    if (res && res.status === 'ok') return {ok: true, rank: res.rank, mapPack: res.mapPack || null};
+    return {ok: false, error: (res && res.error) || 'The tool didn\u2019t accept it.'};
+  }catch(e){ return {ok: false, error: String(e && e.message || e)}; }
+}
+
 async function saveSnapshot(tab){
   if (!tab || !isSerp(tab.url)) return {ok: false, error: 'Open a Google search results page first.'};
   await refreshClients();
-  const {clients = []} = await chrome.storage.local.get('clients');
+  const {clients = [], activeId = null} = await chrome.storage.local.get(['clients', 'activeId']);
+  const active = clients.find(c => c.id === activeId) || null;
+  const lookFor = active ? [active] : clients;
   let res;
   try{
-    const [r] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: readGooglePage, args: [clients]});
+    const [r] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: readGooglePage, args: [lookFor]});
     res = r && r.result;
   }catch(e){ return {ok: false, error: 'Couldn’t read this page: ' + (e && e.message || e)}; }
   if (!res) return {ok: false, error: 'Couldn’t read this page.'};
@@ -209,7 +273,23 @@ async function saveSnapshot(tab){
   let shot = null;
   try{ shot = await chrome.tabs.captureVisibleTab(tab.windowId, {format: 'jpeg', quality: 62}); }catch(e){}
   const snap = Object.assign({id: 'snap-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6), v: 1, capturedAt: Date.now(), url: tab.url, shot, linked: null}, res);
-  snap.suggest = suggestLink(snap, clients);
+  snap.forClient = active ? {id: active.id, name: active.name} : null;
+  snap.suggest = suggestLink(snap, lookFor);
+  /* Straight into the tool when the search is one of the open client's
+     keywords, letter for letter, and the client is on this page. A page
+     without them is kept here but never replaces the keyword's rank. */
+  const web0 = (res.hits || []).find(h => h.kind === 'web');
+  let autoLink = null;
+  if (active && snap.suggest && snap.suggest.exact){
+    if (!web0) autoLink = {ok: false, why: 'client not on this page, so the keyword\u2019s rank was left alone'};
+    else if (!snap.suggest.locSure) autoLink = {ok: false, why: 'this keyword is tracked in ' + snap.suggest.locs + ' locations and Google\u2019s location didn\u2019t say which'};
+    else {
+      const r = await linkInTool(snap);
+      autoLink = r.ok ? {ok: true, rank: r.rank} : {ok: false, why: r.error};
+      if (r.ok) snap.linked = {cid: snap.suggest.cid, kid: snap.suggest.kid, lid: snap.suggest.lid, rank: r.rank, at: Date.now(), auto: true};
+    }
+  }
+  snap.autoLink = autoLink;
   const {snaps = []} = await chrome.storage.local.get('snaps');
   snaps.unshift(snap);
   await chrome.storage.local.set({snaps});
@@ -217,7 +297,49 @@ async function saveSnapshot(tab){
   chrome.action.setBadgeBackgroundColor({color: web ? '#0f7a58' : '#666'});
   chrome.action.setBadgeText({text: web ? '#' + web.pos : 'ok'});
   setTimeout(() => chrome.action.setBadgeText({text: ''}), 4000);
-  return {ok: true, id: snap.id, q: res.q, page: res.page, hits: res.hits, suggest: snap.suggest, neutral: res.neutral, pinned: res.pinned, googleLoc: res.googleLoc};
+  return {ok: true, id: snap.id, autoLink, forClient: snap.forClient, aiHits: res.aiHits, q: res.q, page: res.page, hits: res.hits, suggest: snap.suggest, neutral: res.neutral, pinned: res.pinned, googleLoc: res.googleLoc};
+}
+
+/* The saved page in the EDGE tool's own shape (loc.snap, version 4), so the
+   tool draws it as its mini Google page with every link live. */
+function toToolSnap(s, client){
+  /* The map centres on the keyword's location in the tool, when there is one. */
+  const ll = s.suggest && Array.isArray(s.suggest.ll) ? [+Number(s.suggest.ll[0]).toFixed(5), +Number(s.suggest.ll[1]).toFixed(5)] : null;
+  const host = u => { try{ return new URL(/^https?:/.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '').toLowerCase(); }catch(e){ return ''; } };
+  const bare = d => String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, '');
+  const norm = x => String(x || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
+  const doms = client ? [bare(client.website)].concat((client.domains || []).map(bare)).filter(d => d && d.indexOf('.') > 0) : [];
+  const names = client ? [client.name].concat(client.names || []).map(norm).filter(n => n.length > 3) : [];
+  const mineUrl = u => { const h = host(u); return !!h && doms.some(d => h === d || h.endsWith('.' + d)); };
+  const mineName = t => { const n = norm(t); return !!n && names.some(nm => n === nm || n.indexOf(nm) === 0); };
+  const short = u => String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/$/, '');
+  const rows = (s.organic || []).slice(0, 14).map(r => [r.pos, short(r.url).slice(0, 120), mineUrl(r.url) ? 1 : 0, String(r.title || '').slice(0, 90), String(r.snippet || '').slice(0, 170),
+    String(r.site || '').slice(0, 40), String(r.crumb || '').slice(0, 90), (r.hl || []).slice(0, 5), String(r.date || '').slice(0, 20), (r.links || []).slice(0, 4)]);
+  const p1 = s.page === 1;
+  const pack = p1 && s.pack && s.pack.length ? s.pack.map((x, i) => [i + 1, String(x.title || '').slice(0, 60), (x.url && mineUrl(x.url)) || mineName(x.title) ? 1 : 0, String(x.desc || '').slice(0, 140), '',
+    x.rating != null ? x.rating : null, x.votes != null ? x.votes : null, String(x.url || '').slice(0, 120), String(x.cid || ''), null, null]) : null;
+  const packAbs = pack && s.pack[0].abs != null ? s.pack[0].abs : null;
+  const pa = packAbs != null ? (s.organic || []).filter(r => r.abs != null && r.abs < packAbs).length : 0;
+  const f = {};
+  if (p1){ if (s.ai) f.ai = s.ai; if (s.ads && s.ads.length) f.ads = s.ads; if (s.chips && s.chips.length) f.chips = s.chips; }
+  if (s.rel && s.rel.length) f.rel = s.rel;
+  return {v: 4, src: 'chrome', f, gl: String(s.gl || 'ca').toLowerCase(), at: s.capturedAt, n: (s.organic || []).length, p: s.page, r: rows, m: pack, pa, ll, qa: p1 ? (s.paa || []).slice(0, 4) : []};
+}
+
+/* Opens a saved page in the EDGE tool's "view the search" window, for the
+   client it was saved for. */
+async function previewInTool(id){
+  const {snaps = [], clients = []} = await chrome.storage.local.get(['snaps', 'clients']);
+  const s = snaps.find(x => x.id === id); if (!s) return {ok: false, error: 'That saved page is gone.'};
+  const client = clients.find(c => c.id === (s.forClient && s.forClient.id)) || clients.find(c => c.id === (s.suggest && s.suggest.cid)) || null;
+  const snap = toToolSnap(s, client);
+  const mine = snap.r.find(r => r[2] === 1);
+  let [tab] = await chrome.tabs.query({url: 'https://seo.edgemarketing.ca/*'});
+  if (!tab){ tab = await chrome.tabs.create({url: 'https://seo.edgemarketing.ca/'}); await sleep(6000); }
+  await chrome.tabs.update(tab.id, {active: true}); await chrome.windows.update(tab.windowId, {focused: true});
+  const [r] = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: 'MAIN', args: [snap, mine ? mine[0] : 0, s.q, s.suggest ? s.suggest.loc : '', client ? {name: client.name, website: client.website} : {name: ''}, s.url],
+    func: (snap, rank, q, label, c, url) => { if (typeof window.seoOpenSnapshot !== 'function') return 'not ready'; window.seoOpenSnapshot({snap, rank, label}, {text: q}, c, url); return 'ok'; }});
+  return r && r.result === 'ok' ? {ok: true} : {ok: false, error: 'The EDGE tool isn\u2019t ready yet. Sign in there and try again.'};
 }
 
 chrome.commands.onCommand.addListener(async cmd => {
@@ -229,6 +351,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg && msg.type === 'save'){ const [tab] = await chrome.tabs.query({active: true, currentWindow: true}); reply(await saveSnapshot(tab)); }
     else if (msg && msg.type === 'refreshClients') reply(await refreshClients());
+    else if (msg && msg.type === 'preview') reply(await previewInTool(msg.id));
+    else if (msg && msg.type === 'link'){
+      const {snaps = []} = await chrome.storage.local.get('snaps'); const s = snaps.find(x => x.id === msg.id);
+      if (!s) reply({ok: false, error: 'That saved page is gone.'});
+      else { const r = await linkInTool(s); if (r.ok){ s.linked = {cid: s.suggest.cid, kid: s.suggest.kid, lid: s.suggest.lid, rank: r.rank, at: Date.now()}; await chrome.storage.local.set({snaps}); } reply(r); }
+    }
+    else if (msg && msg.type === 'toolSnap'){ const {snaps = [], clients = []} = await chrome.storage.local.get(['snaps', 'clients']); const s = snaps.find(x => x.id === msg.id); const c = s && clients.find(k => k.id === (s.forClient && s.forClient.id)); reply(s ? toToolSnap(s, c) : null); }
     else reply(null);
   })();
   return true;

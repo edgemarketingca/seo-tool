@@ -6,8 +6,10 @@ const when = t => new Date(t).toLocaleString(undefined, {month: 'short', day: 'n
 function status(html, cls){ const s = $('status'); s.innerHTML = html; s.className = cls || ''; s.style.display = 'block'; }
 
 async function paintClients(){
-  const {clients = [], clientsAt = 0} = await chrome.storage.local.get(['clients', 'clientsAt']);
-  $('clients').textContent = clients.length ? clients.length + ' clients' + (clientsAt ? ' · ' + when(clientsAt) : '') : 'no clients yet';
+  const {clients = [], clientsAt = 0, activeId = null} = await chrome.storage.local.get(['clients', 'clientsAt', 'activeId']);
+  const active = clients.find(c => c.id === activeId);
+  $('clients').textContent = !clients.length ? 'no clients yet' : active ? 'Highlighting: ' + active.name : 'all ' + clients.length + ' clients (none open)';
+  $('clients').title = clientsAt ? 'Client list read ' + when(clientsAt) : '';
   if (!clients.length) status('Open <b>seo.edgemarketing.ca</b> in a tab (signed in) and press <i>Refresh client list</i>, so your clients can be found and highlighted.', 'warn');
 }
 
@@ -18,16 +20,34 @@ async function paintList(){
   $('list').innerHTML = snaps.slice(0, 200).map(s => {
     const web = (s.hits || []).find(h => h.kind === 'web'), pack = (s.hits || []).find(h => h.kind === 'pack');
     const who = web ? '<span class="pill hit">★ ' + esc(web.name) + ' #' + web.pos + '</span>' : pack ? '<span class="pill hit">★ ' + esc(pack.name) + ' map #' + pack.pos + '</span>' : '<span class="pill">no client on page</span>';
-    const lk = s.linked ? '<span class="pill lk">linked</span>' : s.suggest ? '<span class="pill">→ ' + esc(s.suggest.client) + '</span>' : '';
+    const lk = s.linked ? '<span class="pill lk">in EDGE' + (s.linked.rank ? ' #' + s.linked.rank : '') + '</span>' : s.suggest ? '<span class="pill">→ ' + esc(s.suggest.kw) + '</span>' : '<span class="pill">no tracked keyword</span>';
     return '<li><div class="t"><div class="q" title="' + esc(s.q) + '">' + esc(s.q) + '</div><div class="m">' + who + lk + '</div>' +
       '<div class="m">Page ' + s.page + ' · ' + (s.pinned ? 'pinned location' : s.neutral ? 'not personalised' : 'personal view') + (s.googleLoc ? ' · ' + esc(s.googleLoc.slice(0, 40)) : '') + ' · ' + when(s.capturedAt) + '</div></div>' +
-      (s.shot ? '<button data-shot="' + s.id + '">View</button>' : '') + '<button data-del="' + s.id + '" title="Delete">✕</button></li>';
+      (!s.linked && s.suggest && s.suggest.lid ? '<button data-link="' + s.id + '" title="Send the rank and this page to the keyword in the EDGE tool">Link</button>' : '') +
+      '<button data-prev="' + s.id + '" title="Open it in the EDGE tool as the mini Google page, links live">Preview</button>' + (s.shot ? '<button data-shot="' + s.id + '" title="The screenshot taken when you saved it">Shot</button>' : '') + '<button data-del="' + s.id + '" title="Delete">✕</button></li>';
   }).join('');
 }
 
 $('list').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const {snaps = []} = await chrome.storage.local.get('snaps');
+  if (b.dataset.link){
+    const s = snaps.find(x => x.id === b.dataset.link);
+    const here = s && (s.hits || []).some(h => h.kind === 'web');
+    if (!here && !confirm('Your client isn’t on this page, so linking it saves “' + (s && s.suggest ? s.suggest.kw : '') + '” as not found on the pages read (replacing its current rank). Link it anyway?')) return;
+    b.textContent = '…';
+    const r = await chrome.runtime.sendMessage({type: 'link', id: b.dataset.link});
+    if (r && r.ok) status('Linked to “' + esc(s.suggest.kw) + '” in EDGE' + (r.rank ? ': #' + r.rank : ': not found on this page') + '.', 'ok');
+    else status(esc((r && r.error) || 'Couldn’t link it.'), 'err');
+    paintList(); return;
+  }
+  if (b.dataset.prev){
+    b.textContent = '…';
+    const r = await chrome.runtime.sendMessage({type: 'preview', id: b.dataset.prev});
+    b.textContent = 'Preview';
+    if (!r || !r.ok) status(esc((r && r.error) || 'Couldn’t open the preview.'), 'err');
+    return;
+  }
   if (b.dataset.shot){
     const s = snaps.find(x => x.id === b.dataset.shot); if (!s || !s.shot) return;
     const w = window.open(); if (w){ w.document.title = s.q + ' · page ' + s.page; w.document.body.style.margin = '0'; const img = w.document.createElement('img'); img.src = s.shot; img.style.maxWidth = '100%'; w.document.body.appendChild(img); }
@@ -44,12 +64,18 @@ $('save').addEventListener('click', async () => {
   $('save').disabled = false; $('save').textContent = 'Save this Google page';
   if (!r || !r.ok){ status(esc((r && r.error) || 'Couldn’t save this page.'), 'err'); return; }
   const web = (r.hits || []).find(h => h.kind === 'web'), pack = (r.hits || []).find(h => h.kind === 'pack');
-  let msg = 'Saved <b>' + esc(r.q) + '</b>, page ' + r.page + '.<br>';
+  let msg = 'Saved <b>' + esc(r.q) + '</b>, page ' + r.page + (r.forClient ? ' for <b>' + esc(r.forClient.name) + '</b>' : '') + '.<br>';
   msg += web ? '★ <b>' + esc(web.name) + '</b> found at <b>#' + web.pos + '</b> and highlighted.' : pack ? '★ <b>' + esc(pack.name) + '</b> is in the map pack (#' + pack.pos + ') but not in the website results on this page.' : 'None of your clients are on this page. If they’re further down, open the next page and save that one.';
-  if (r.suggest) msg += '<br>Matches tracked keyword “' + esc(r.suggest.kw) + '” for ' + esc(r.suggest.client) + (r.suggest.loc ? ' · ' + esc(r.suggest.loc) : '') + '.';
+  const ai = (r.aiHits || [])[0];
+  if (ai) msg += '<br>AI Overview: ' + (ai.named ? 'mentions ' + esc(ai.name) : '') + (ai.named && ai.cited ? ' and ' : '') + (ai.cited ? 'cites their site' : '') + ' (highlighted).';
+  if (r.autoLink && r.autoLink.ok) msg += '<br><b>✓ Sent to EDGE:</b> “' + esc(r.suggest.kw) + '”' + (r.suggest.loc ? ' · ' + esc(r.suggest.loc) : '') + ' is now <b>#' + r.autoLink.rank + '</b> with this page as its “view the search”.';
+  else if (r.autoLink) msg += '<br>Not sent to EDGE: ' + esc(r.autoLink.why) + '.';
+  else if (r.suggest) msg += '<br>Close to tracked keyword “' + esc(r.suggest.kw) + '” but not the same words, so it wasn’t sent. Use <i>Link</i> below if it’s the same search.';
+  else if (r.forClient) msg += '<br>Not one of ' + esc(r.forClient.name) + '’s tracked keywords, so it’s only saved here.';
   if (r.googleLoc) msg += '<br><small>Google’s location: <b>' + esc(r.googleLoc) + '</b>' + (r.suggest && r.suggest.loc && r.googleLoc.toLowerCase().indexOf(r.suggest.loc.toLowerCase()) < 0 ? ' (not ' + esc(r.suggest.loc) + '; Google’s “Next” link drops the tool’s pinned location, so open deeper pages from the tool’s “See on Google” link instead)' : '') + '</small>';
   if (!r.neutral && !r.pinned) msg += '<br><small>This is your personal Google view (your history counts). For the neutral view, search from the tool’s “See on Google” link or an Incognito window.</small>';
-  status(msg, web ? 'ok' : 'warn');
+  status(msg + '<div class="row"><button id="prevNow">Preview in EDGE</button></div>', web ? 'ok' : 'warn');
+  $('prevNow').onclick = () => chrome.runtime.sendMessage({type: 'preview', id: r.id}).then(x => { if (!x || !x.ok) status(esc((x && x.error) || 'Couldn’t open the preview.'), 'err'); });
   paintList();
 });
 

@@ -14,7 +14,7 @@ You do the searching yourself, by hand. The extension never searches Google on i
 
 ## Use it
 
-1. Keep **seo.edgemarketing.ca** open in a tab, signed in. The extension reads your client list (names, websites, tracked keywords) from it, so it can recognise them.
+1. Keep **seo.edgemarketing.ca** open in a tab, signed in, with **the client you're reporting on open**. Only that client is looked for and highlighted: in the results, the map pack and the AI Overview (name marked, cited sources outlined). Other clients on the page are left alone. With no client open, every client is looked for.
 2. Open the search. For the **neutral city view** a client would see, use the keyword's **See on Google** link in the tool: it's pinned to the keyword's location and opens on the page the client was last seen on. (Google's own "Next" link drops that pin and falls back to your own location.)
 3. Go to the page your client is on.
 4. Click the **EDGE Snapshot** icon → **Save this Google page**, or press **Alt+Shift+S**.
@@ -25,7 +25,16 @@ The client's result gets an orange outline and a "★ Client · position 24 (pag
 - which tracked keyword the search matches
 - where Google thinks you are ("Calgary, Alberta – Based on your places", "T4L, Alberta – From your IP address", …)
 
-If none of your clients are on the page, it still saves the page and tells you. Open the next page and save that one too.
+**Straight into the tool:** if the search is one of the open client's tracked keywords, with the same letters (capitals and extra spaces don't count), and the client is on the page, the rank and this page go straight into that keyword in the EDGE tool. It's the same as the tool's own Chrome check, so the row gets the rank, the history point and its "view the search" page. The popup says "✓ Sent to EDGE: … is now #24".
+
+It is **not** sent when:
+- the client isn't on the page. It's saved here, and the keyword's rank is left alone, so a rank you typed in is never replaced with "not found"
+- the search isn't the same words as a tracked keyword. Use **Link** in the list if it is the same search
+- the keyword is tracked in several locations and Google's location line doesn't say which one. Use **Link**
+
+**Preview** opens any saved page in the EDGE tool as the mini Google page from "view the search": the full page, your client highlighted, every link live. **Shot** shows the screenshot taken at save time.
+
+After linking, share the client's report again (unless it updates itself) so their link shows the new pages.
 
 ## Where the snapshots are kept
 
@@ -34,8 +43,8 @@ In this Chrome profile, inside the extension (unlimited storage). Each one holds
 - **Export backup (.json)** in the popup downloads all of them. Do this now and then, because removing the extension deletes its storage.
 - The popup lists every saved page, shows whether it's been **linked**, and lets you view the screenshot or delete it.
 
-## Linking to keywords
+## Linking pages that weren't sent automatically
 
-Ask Claude to link your saved snapshots. With seo.edgemarketing.ca open, the tool page can read the saved pages through the extension (`snapshots:list` message, see `bridge.js`). Each one is attached to its client, keyword and location with the tool's own `EDGE_chromeRecord`, the same path the Chrome checks use. The row then gets the rank and the "view the search" page with the client highlighted, and the snapshot is marked **linked** (`snapshots:mark`).
+Press **Link** on the page in the popup, or ask Claude. With seo.edgemarketing.ca open, the tool page can read the saved pages through the extension (`snapshots:list` message, see `bridge.js`). Each one is attached to its client, keyword and location with the tool's own `EDGE_chromeRecord`, the same path the Chrome checks use. The row then gets the rank and the "view the search" page with the client highlighted, and the snapshot is marked **linked** (`snapshots:mark`).
 
 Pages where the client isn't present aren't linked over a rank you've entered by hand unless you say so.
