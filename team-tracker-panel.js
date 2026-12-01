@@ -29,8 +29,19 @@ window.EDGE_TRACKER_HOST = {
     const tm = (state.teamMembers || []).find(t => t && t.email && mail && String(t.email).toLowerCase() === mail.toLowerCase());
     return (tm && tm.name) || (mail.split('@')[0] || '').replace(/^./, c => c.toUpperCase()) || null;
   },
+  key: () => { try{ return firebaseConfig.apiKey; }catch(e){ return null; } },
   close: () => close()
 };
+
+/* Live sync with the Deep SEO Audit folder keeps running while anyone has the tool open, even with the
+   tracker closed: every 15 minutes, and only one browser at a time (the lock is in the team workspace). */
+function backgroundSync(){
+  const H = window.EDGE_TRACKER_HOST;
+  if (!window.EdgeTrackerSync || document.visibilityState !== 'visible' || !H.uid() || !H.db()) return;
+  EdgeTrackerSync.run({fdb: H.db(), uid: H.uid(), key: H.key(), who: H.me(), minGap: 15 * 60e3}).catch(() => {});
+}
+setTimeout(backgroundSync, 20000);
+setInterval(backgroundSync, 15 * 60e3);
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg>';
 
@@ -74,7 +85,7 @@ function open(){
   if (!frame){
     frame = document.createElement('iframe');
     frame.title = 'SEO team tracker';
-    frame.src = 'team-tracker.html?v=1';
+    frame.src = 'team-tracker.html?v=2';
     frame.addEventListener('load', () => {
       const l = $('trkLoad'); if (l) l.classList.add('gone');
       /* Escape inside the tracker closes the panel too, unless one of its own dialogs is open. */

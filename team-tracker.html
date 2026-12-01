@@ -593,6 +593,20 @@ main{padding:18px 22px 22px}
 .toast{background:var(--ink);border-radius:12px;box-shadow:var(--sh2);font-weight:500;padding:10px 16px}
 @media (prefers-reduced-motion:reduce){.scrim.show .dlg{animation:none}.card:not(.ph):not(.issue):hover{transform:none}}
 
+/* ---------- live sync line ---------- */
+.syncline{display:flex;align-items:center;gap:10px;margin:10px 22px 0;padding:8px 8px 8px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);font-size:12.5px;color:var(--mute)}
+.syncline[hidden]{display:none}
+.syncline #syncText{flex:1;min-width:0}
+.sl-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-1);flex:none}
+.syncline.busy .sl-dot{background:var(--e-orange);box-shadow:0 0 0 4px var(--e-orange-1);animation:slPulse 1s ease-in-out infinite}
+.syncline.bad{border-color:#f3c4c5;background:var(--bad-1);color:#8e1b1b}
+.syncline.bad .sl-dot{background:var(--bad);box-shadow:0 0 0 4px #fbd5d6}
+.sl-btn{height:32px;padding:0 12px;font-size:12.5px}
+@keyframes slPulse{50%{opacity:.35}}
+.pdocs{display:flex;gap:10px;margin-top:6px;font:500 12px var(--ui)}
+.pdocs a{color:var(--e-teal);text-decoration:none}
+.pdocs a:hover{text-decoration:underline}
+
 </style>
 </head>
 <body>
@@ -620,6 +634,7 @@ main{padding:18px 22px 22px}
   <div class="stat" id="fleetStat"></div>
   <div class="links" id="links"></div>
 </div>
+<div class="syncline" id="syncLine" hidden><span class="sl-dot"></span><span id="syncText"></span><button class="btn sl-btn" type="button" id="syncNow">Sync now</button></div>
 
 <div class="banner" id="banner" role="status"></div>
 <section class="importer" id="importer" hidden>
@@ -726,6 +741,7 @@ main{padding:18px 22px 22px}
 <datalist id="clientList"></datalist>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="team-tracker-sync.js?v=1"></script>
 <script>
 (function(){
 "use strict";
@@ -1045,7 +1061,8 @@ function renderPush(){
       const tr=el("tr");
       const s=score(p.client);
       const nameCell=el("td",{class:"pclient"},p.client);
-      if(s){const a=el("a",{class:"chip"+(s[1]==="R"?" R":""),href:"https://docs.google.com/document/d/"+s[2]+"/edit",target:"_blank",rel:"noopener",title:"November deep audit"},"Health",el("span",{class:"l",text:String(Math.round(s[0]))}));nameCell.append(a);}
+      if(s){const a=el("a",{class:"chip"+(s[1]==="R"?" R":""),href:"https://docs.google.com/document/d/"+s[2]+"/edit",target:"_blank",rel:"noopener",title:((settings&&settings.month)||"Latest")+" deep audit"},"Health",el("span",{class:"l",text:String(Math.round(s[0]))}));nameCell.append(a);}
+      if(p.docs&&(p.docs.sweep||p.docs.copy)){const dl=el("div",{class:"pdocs"});if(p.docs.sweep)dl.append(el("a",{href:p.docs.sweep.url,target:"_blank",rel:"noopener",title:p.docs.sweep.name,text:"Sweep doc ↗"}));if(p.docs.copy)dl.append(el("a",{href:p.docs.copy.url,target:"_blank",rel:"noopener",title:p.docs.copy.name,text:"Page copy ↗"}));nameCell.append(dl);}
       if(canWrite){const rm=el("button",{class:"rm",type:"button",text:"Remove from Content sweep"});rm.addEventListener("click",()=>removePush(pid,p));nameCell.append(rm);}
       tr.append(nameCell);
       let nDone=0;
@@ -1576,6 +1593,30 @@ async function importOld(file){
 $("#importFile").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];if(f)importOld(f);e.target.value="";});
 function showImporter(){const imp=$("#importer");if(imp)imp.hidden=!(canWrite&&cardsLoaded&&!cards.size&&!settings);}
 let cardsLoaded=false;
+/* ---------- live sync (team-tracker-sync.js) ---------- */
+let syncDoc=null,syncing=false,hostRef=null;
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);if(m<1)return "just now";if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<24)return h+" h ago";return Math.round(h/24)+" d ago";};
+function paintSync(){
+  const line=$("#syncLine");if(!line)return;line.hidden=false;
+  const err=syncDoc&&syncDoc.error,last=syncDoc&&syncDoc.last;
+  line.classList.toggle("bad",!!err&&!syncing);line.classList.toggle("busy",syncing);
+  $("#syncText").textContent=syncing?"Reading the Deep SEO Audit folder…"
+    :err?err.msg
+    :last&&last.ok?"Synced with Deep SEO Audit · "+(last.month||"")+" · "+ago(syncDoc.lastRun||last.at)
+    :"Not synced with the Deep SEO Audit folder yet";
+  $("#syncNow").disabled=syncing||!canWrite;
+}
+async function runSync(force){
+  if(syncing||!hostRef||!window.EdgeTrackerSync||!canWrite)return;
+  syncing=true;paintSync();
+  try{
+    const r=await EdgeTrackerSync.run({fdb:hostRef.db(),uid:hostRef.uid(),key:hostRef.key&&hostRef.key(),who:hostRef.me&&hostRef.me(),force});
+    if(force&&r&&r.ok)toast("Synced "+r.month+": "+r.added+" new, "+r.updated+" updated"+(r.archived?", "+r.archived+" from last month put away":"")+(r.sweepAdded?", "+r.sweepAdded+" new content sweep":"")+".");
+    else if(force&&r&&r.error)toast(r.error);
+  }catch(e){if(force)toast("The sync didn't finish: "+e.message);}
+  syncing=false;paintSync();
+}
+setInterval(paintSync,60000);
 /* read-only view for the guard tests (tests/test_team_tracker.py) */
 window.TRACKER={cards:()=>cards,pages:()=>pagesDoc,settings:()=>settings};
 
@@ -1587,13 +1628,16 @@ $("#lanes").replaceChildren(el("div",{class:"empty",text:"Loading the board…"}
   const start=()=>{
     const fdb=host.db(),uid=host.uid();
     if(!fdb||!uid){banner("Sign in to the SEO tool to see and update the board.");$("#lanes").replaceChildren();return false;}
-    db=makeDb(fdb,uid);user=makeUser(host);
+    db=makeDb(fdb,uid);user=makeUser(host);hostRef=host;
+    $("#syncNow").addEventListener("click",()=>runSync(true));
     const extra=host.clients?host.clients():[];
     if(extra.length){const dl=$("#clientList");const have=new Set([...dl.options].map(o=>o.value.toLowerCase()));extra.forEach(n=>{if(n&&!have.has(n.toLowerCase())){have.add(n.toLowerCase());dl.append(el("option",{value:n}));}});}
     let gotCards=false;
     const timer=setTimeout(()=>{if(!gotCards)banner("The board is taking a while to load. It may be out of date until it connects.");},10000);
     db.doc("board/settings").onSnapshot(s=>{settings=s.exists?s.data():null;renderStats();renderFilters();renderTop();renderLanes();showImporter();},()=>{});
     db.doc("board/pages").onSnapshot(s=>{pagesDoc=s.exists?s.data():null;},()=>{});
+    db.doc("board/sync").onSnapshot(s=>{syncDoc=s.exists?s.data():null;paintSync();},()=>{});
+    setTimeout(()=>runSync(false),1200);
     db.collection("push").onSnapshot(snap=>{const m=new Map();for(const d of snap.docs)m.set(d.id,d.data());pushes=m;renderFilters();render();},()=>{});
     db.collection("cards").onSnapshot(snap=>{
       const m=new Map();for(const d of snap.docs)m.set(d.id,d.data());cards=m;
