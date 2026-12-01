@@ -1099,7 +1099,7 @@ function kwRows(c){
   ((c && c.keywords) || []).forEach(k => (k.locations || []).forEach(l => {
     const hist = (l.history || []).filter(h => h && h.checkedAt);
     out.push({kw: k.text, loc: l.label || '', rank: l.rank == null ? null : l.rank, prev: l.prevRank == null ? null : l.prevRank,
-      at: l.checkedAt || 0, url: l.sourceUrl || '', gurl: (typeof seoLiveUrl === 'function' ? seoLiveUrl(l) : '') || l.sourceUrl || '', snap: l.snap || null, hist: hist.slice(-24).map(h => [h.checkedAt, h.rank])});
+      at: l.checkedAt || 0, url: l.sourceUrl || '', gurl: (typeof seoLiveUrl === 'function' ? seoLiveUrl(l) : '') || l.sourceUrl || '', snap: (l.snap && (typeof seoSnapShowsRank !== 'function' || seoSnapShowsRank(l.snap, l.rank))) ? l.snap : null, hist: hist.slice(-24).map(h => [h.checkedAt, h.rank])});
   }));
   return out;
 }

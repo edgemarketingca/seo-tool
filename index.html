@@ -7095,6 +7095,10 @@ body.embed-clean .rank-dot.wide{box-shadow:0 0 0 2px #fff,0 0 0 3.5px rgba(212,6
                  no easier to find than "Save now". -->
             <div class="seo-kw-actions">
               <button class="btn btn-go" id="seoScanAllBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Scan all keywords</span></button>
+              <!-- Shown only when some rows' "view the search" can't show their
+                   result (ranks typed in by hand, Chrome reads that stopped at
+                   page one). Rescans just those through the search provider. -->
+              <button class="btn btn-quiet" id="seoFixPreviewsBtn" type="button" style="display:none" title="Rescan only the keywords whose saved Google page doesn’t show the client (ranks set by hand, or Chrome reads that stopped early). Uses your DataForSEO or Serper account, never your own browser or IP, and saves the exact results page the client is on, page 2 or deeper included."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h5"/></svg><span id="seoFixPreviewsLabel">Fix previews</span></button>
               <!-- Where the positions come from. The same setting as GBP Tracker › Setup ›
                step 4 ("SEO keyword tracker reads"), put where it is used: the free
                Search Console reading was three screens away from the button it changes. -->
@@ -22458,7 +22462,12 @@ function seoMaxReads(){
 }
 /* 'live', 'hybrid' (live, with Search Console double-checking misses) or
    'gsc' (Search Console only). */
+/* Set for the length of one run that must read live Google whatever the
+   setting says ("Fix previews" needs results pages, which Search Console
+   doesn't have). */
+let seoSourceOverride = null;
 function seoRankSource(){
+  if (seoSourceOverride) return seoSourceOverride;
   const s = state.settings.seoRankSource;
   return (s === 'gsc' || s === 'hybrid') ? s : 'live';
 }
@@ -22689,6 +22698,26 @@ function seoPackIsClient(it, client){
 }
 /* The results one scan saw, shown in a panel: the map pack, then the
    website results around the client, the client's own rows highlighted. */
+/* Whether a saved results page really shows the position its row reports:
+   the client's own result sitting at that number, or, for "not ranking", no
+   client result at all. A page that doesn't (a rank typed in by hand over a
+   page-one read, say) would open on a page the client isn't on. */
+function seoSnapShowsRank(snap, rank){
+  if (!snap || !Array.isArray(snap.r)) return false;
+  const n = Number(rank) || 0;
+  const mine = snap.r.filter(r => Array.isArray(r) && r[2] === 1);
+  return n > 0 ? mine.some(r => Number(r[0]) === n) : !mine.length;
+}
+/* Rows whose "view the search" can't show their result yet: a rank set by
+   hand, a saved page that doesn't hold the reported position, or a Chrome
+   read that gave up after a page or two and called it "not found". A
+   DataForSEO scan fills each one in with the real page, whatever page that is. */
+function seoNeedsPreview(loc){
+  if (!loc || !loc.label || !loc.label.trim() || loc.rank == null) return false;
+  if (loc.manual || !seoSnapShowsRank(loc.snap, loc.rank)) return true;
+  return Number(loc.rank) === 0 && loc.snap && loc.snap.src === 'chrome' && (Number(loc.snap.n) || 0) < 50;
+}
+window.seoSnapShowsRank = seoSnapShowsRank;
 function seoOpenSnapshot(loc, k, c, liveUrl){
   /* "view the search": opens, inside the tool, the results page this rank came
      from, drawn like Google's own light results page. Everything comes from what the scan saved, so opening it costs no
@@ -25652,6 +25681,8 @@ function seoLocGroupRow(c, k, loc){
     const n = parseInt(v, 10);
     if (isNaN(n) || n < 0){ toast('Enter a whole number \u2014 0 means not ranking', 'err'); rankInput.value = ''; return; }
     loc.prevRank = loc.rank; loc.rank = n; loc.manual = true; loc.checkedAt = Date.now(); loc.error = null; loc.page = null; loc.confirm = null;
+    /* A saved page that doesn't show this number would open on the wrong page. */
+    if (!seoSnapShowsRank(loc.snap, n)) loc.snap = null;
     loc.history = loc.history || []; loc.history.push({rank:n, checkedAt:loc.checkedAt, manual:true});
     save(); renderSeoKeywords();
     toast('Rank set manually');
@@ -26042,6 +26073,7 @@ const SEO_PENCIL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 function renderSeoKeywords(){
   try{ renderSeoChromeBar(); }catch(e){}
   const c = activeSeoClient(); if (!c) return;
+  try{ seoPaintFixPreviews(c); }catch(e){}
   if (seoSelectedForClientId !== c.id){
     seoSelectedRows = new Set(); seoSelectedForClientId = c.id;
     seoEditMode = false; seoRenamingKey = null;
@@ -26500,6 +26532,38 @@ $('seoAddKeywordBtn').addEventListener('click', async () => {
 });
 $('seoNewKeyword').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('seoAddKeywordBtn').click(); } });
 $('seoNewLocation').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('seoAddKeywordBtn').click(); } });
+
+/* "Fix previews": the rows whose saved page can't show their result, read
+   again through the search provider so each gets the real results page with
+   the client highlighted, on whatever page it sits. Live Google is used for
+   this run even when the tracker is set to Search Console, which has no
+   results pages to save. The Chrome pill is switched off on those keywords
+   so a later page-one Chrome read doesn't put the old view back. */
+function seoFixPreviewPairs(c){
+  const out = [];
+  (c && c.keywords || []).forEach(k => (k.locations || []).forEach(loc => { if (seoNeedsPreview(loc)) out.push({k, loc}); }));
+  return out;
+}
+function seoPaintFixPreviews(c){
+  const b = $('seoFixPreviewsBtn'); if (!b) return;
+  const n = seoFixPreviewPairs(c).length;
+  b.style.display = n ? '' : 'none';
+  const l = $('seoFixPreviewsLabel'); if (l) l.textContent = 'Fix previews (' + n + ')';
+}
+$('seoFixPreviewsBtn').addEventListener('click', async () => {
+  ensureSeoState();
+  const c = activeSeoClient(); if (!c) return;
+  const pairs = seoFixPreviewPairs(c);
+  if (!pairs.length){ seoPaintFixPreviews(c); return; }
+  if (!providerReady()){ toast('Add your DataForSEO or Serper login on GBP Locations → step 4 first — previews are read through it, not your browser.', 'err'); return; }
+  pairs.forEach(p => { p.k.chromePick = false; });
+  seoSourceOverride = 'live';
+  try{ await seoScanAndRender(c, pairs); }
+  finally{ seoSourceOverride = null; }
+  save(); renderSeoKeywords();
+  const left = seoFixPreviewPairs(c).length;
+  toast(left ? (pairs.length - left) + ' preview' + (pairs.length - left === 1 ? '' : 's') + ' fixed; ' + left + ' still couldn’t be read — see the rows for why.' : 'Previews fixed.' + ((c.reportOpts && c.reportOpts.autoPublish) ? ' The client’s link updates itself.' : ' Share the report again so the client’s link picks them up.'));
+});
 
 $('seoScanAllBtn').addEventListener('click', () => {
   ensureSeoState();
@@ -27502,7 +27566,7 @@ function buildSeoReportPayload(c, opts){
               : null,
             /* What the scan saw, so the report link opens the same results the rank came
                from. Live figures only, and stored as text (Firestore refuses nested lists). */
-            snapshot: (opts.showLinks && loc.snap && Number(snap.rank) === Number(loc.rank)) ? JSON.stringify(loc.snap) : null,
+            snapshot: (opts.showLinks && loc.snap && Number(snap.rank) === Number(loc.rank) && seoSnapShowsRank(loc.snap, loc.rank)) ? JSON.stringify(loc.snap) : null,
             /* How deep the scan looked before reporting a miss. Additive and
                optional: a report published before today simply omits it and
                its unranked rows read "Not found" rather than a depth. */
@@ -28933,6 +28997,8 @@ function renderSeoReport(data){
          results to whoever clicks. Ctrl-click (or "Open live Google") still goes live. */
       let snapData = null;
       try{ snapData = k.snapshot ? JSON.parse(k.snapshot) : null; }catch(e){ snapData = null; }
+      /* Links published before this check could carry a page that doesn't hold the rank. */
+      if (snapData && !seoSnapShowsRank(snapData, k.rank)) snapData = null;
       if (!snapData && typeof seoFreshUule === 'function'){
         const a1 = meta.querySelector('a');
         if (a1 && a1.getAttribute('href') !== '#'){ const f = () => { a1.href = seoFreshUule(a1.href); }; a1.addEventListener('pointerdown', f); a1.addEventListener('click', f); }
@@ -29994,12 +30060,6 @@ html.kwr-embedded body{height:100%;overflow-x:hidden;overflow-y:auto;-webkit-ove
 html.kwr-embedded body::-webkit-scrollbar{width:10px;}
 html.kwr-embedded body::-webkit-scrollbar-thumb{background:#c3ccd4;border-radius:8px;border:2px solid #fafafa;background-clip:padding-box;}
 html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;background-clip:padding-box;}
-/* Fit mode (Nov 30 2026): AgencyAnalytics blocks mouse input on embeds (pointer-events:none) and prints
-   the frame at a fixed height, so an inner scrollbar can't be used and hides rows in the PDF. When the
-   report is taller than its frame, it is scaled down to fit instead: no scrollbar, every row visible. */
-html.kwr-embedded.kwr-measure body,
-html.kwr-embedded.kwr-fit body{height:auto;overflow:visible;}
-html.kwr-embedded.kwr-fit body{transform-origin:0 0;}
 </style>
 <script>/* Turns that on only for the keyword report shown inside another page (an iframe).
    Opened on its own it scrolls like any page. */
@@ -30015,42 +30075,6 @@ html.kwr-embedded.kwr-fit body{transform-origin:0 0;}
   apply();
   new MutationObserver(apply).observe(document.body, {attributes: true, attributeFilter: ['class']});
   addEventListener('load', apply);
-
-  /* Fit the whole report into the frame (see the kwr-fit CSS above). Re-checks when the report's
-     content changes (data loading, location filter) or the frame is resized. Never shrinks below 90%; past that it keeps full size with the normal scrollbar. */
-  var root = document.documentElement, b = document.body, busy = false, timer = null, last = '';
-  function reset(){ root.classList.remove('kwr-fit'); b.style.transform = ''; b.style.width = ''; }
-  function fit(){
-    if (busy) return;
-    if (!root.classList.contains('kwr-embedded')){ if (root.classList.contains('kwr-fit')) reset(); return; }
-    busy = true;
-    try {
-      var H = window.innerHeight;
-      reset(); root.classList.add('kwr-measure');
-      var MIN = 0.9;                              /* only a slight shrink; below this keep full size */
-      var h = b.scrollHeight, s = 1, raw = 1;
-      if (h > H + 2){
-        raw = H / h; s = Math.max(MIN, raw);
-        for (var i = 0; i < 3; i++){             /* a wider layout wraps less, so re-measure */
-          b.style.width = (100 / s) + 'vw';
-          h = b.scrollHeight;
-          raw = (H - 2) / h; s = Math.max(MIN, Math.min(1, raw));
-        }
-      }
-      root.classList.remove('kwr-measure');
-      /* Fits at a readable size: scale it. Would need to shrink further: keep the normal scrollbar
-         instead (it works in the client's view; only AgencyAnalytics' editor/Preview blocks it). */
-      if (raw < 1 && raw >= MIN){ s = raw * 0.99; b.style.width = (100 / s) + 'vw'; b.style.transform = 'scale(' + s + ')'; root.classList.add('kwr-fit'); }
-      else reset();
-      last = H + 'x' + h;
-    } finally { busy = false; }
-  }
-  function soon(){ clearTimeout(timer); timer = setTimeout(fit, 250); }
-  new MutationObserver(function(){ if (!busy) soon(); }).observe(b, {childList: true, subtree: true, characterData: true});
-  addEventListener('resize', soon);
-  addEventListener('load', soon);
-  var n = 0, iv = setInterval(function(){ fit(); if (++n > 15) clearInterval(iv); }, 2000);
-  soon();
 })();
 </script>
 <!-- edge.css: the one stylesheet for the team tool (components, then the EDGE design system at the end). -->
