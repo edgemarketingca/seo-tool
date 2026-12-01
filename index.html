@@ -10864,6 +10864,14 @@ const STATE_DOC = 'meridianState';
 const STATE_CHUNK_PREFIX = 'meridianStateChunk';
 const CLOUD_CHUNK = 700000;    /* ~0.7 MB per document, well under the 1 MiB cap */
 const CLOUD_BATCH_MAX = 8;     /* keeps one atomic commit under the request cap */
+const CLOUD_PARALLEL = 2;      /* parts in flight at once: more than this stalls Firestore's connection on a big workspace */
+const CLOUD_STUCK_MS = 120000; /* a save that hasn't finished by then is reported, not left looking "Synced" */
+/* Runs async jobs at most n at a time, in order; resolves when all are done, rejects on the first failure. */
+async function cloudPool(jobs, n){
+  let next = 0;
+  const lane = async () => { while (next < jobs.length){ const j = jobs[next++]; await j(); } };
+  await Promise.all(Array.from({length: Math.max(1, Math.min(n, jobs.length))}, lane));
+}
 
 let pillTimer = null;
 let cloudBusy = false, cloudDirty = false, cloudSaveFailed = false, localWriteFailed = false;
@@ -11628,6 +11636,13 @@ async function cloudSave(){
      given the same courtesy: this save runs again as soon as it lands. */
   if (cloudBusy || livePulling){ cloudDirty = true; return; }
   cloudBusy = true;
+  /* If Firestore never answers, say so instead of leaving the last "Synced" on screen. */
+  const stuckTimer = setTimeout(() => {
+    if (!cloudBusy) return;
+    cloudSaveFailed = true;
+    setSync('Saving to the cloud is stuck — reload the page to try again (your changes since the last save are only in this tab)', 'err');
+    toast('Saving to the cloud is stuck. Reload the page to try again.', 'err');
+  }, CLOUD_STUCK_MS);
   let stamped = 0, persisted = false;
   try{
     stamped = stampChanges();
@@ -11691,7 +11706,12 @@ async function cloudSave(){
          saving more often than that always committed first and this save was
          stale every time: on Dec 1, 2026 a second session's edits never reached
          the cloud at all. The header switch below still makes it atomic. */
-      await Promise.all(chunks.map((part, i) => col.doc(STATE_CHUNK_PREFIX + '_' + setId + '_' + i).set({part})));
+      /* …but not all at once. Firestore pipelines every write on one connection; 19 parts of ~0.7 MB in
+         flight together (~13 MB) stall that connection, the writes are never acknowledged, and this save,
+         plus every save queued behind it, waits forever while the bar still said "Synced" (Dec 1, 2026:
+         nothing reached the cloud after 12:08). Two at a time keeps it well under the limit and still
+         takes about half as long as one after another. */
+      await cloudPool(chunks.map((part, i) => () => col.doc(STATE_CHUNK_PREFIX + '_' + setId + '_' + i).set({part})), CLOUD_PARALLEL);
       head.format = 'chunked-json-v2';
       head.set = setId;
       let prevHead = null;
@@ -11746,6 +11766,7 @@ async function cloudSave(){
       toast('Couldn\u2019t save to the cloud: ' + msg + ' \u2014 your work is still in this browser.', 'err');
     }
   }finally{
+    clearTimeout(stuckTimer);
     cloudBusy = false;
     if (stamped && !persisted) persistLocalQuiet();
     if (cloudDirty){ cloudDirty = false; queueCloud(); }
@@ -27225,7 +27246,7 @@ window.EDGE_showHub = showHub;
 function serpShowView(v){
   /* The keyword finder has been retired: Live SERP always opens the search preview. */
   const view = 'checker';
-  state.serpView = view; save();
+  state.serpView = view;
   document.querySelectorAll('#serpRailNav .rail-nav-btn, #serpStage .serp-mode').forEach(b =>
     b.classList.toggle('on', b.dataset.serpview === view));
   const chk = $('view-checker'), kws = $('view-keywords');
@@ -27326,7 +27347,9 @@ document.querySelectorAll('#gbpModes .gmode').forEach(btn => {
 /* ---------- the router itself ---------- */
 function setModule(m){
   if (!MODULES[m]) m = 'gbp';
-  state.seoModule = m; save();
+  /* Which tool is open is this browser's business: remembered with the next real save, never a save of its own
+     (each one wrote the whole ~13 MB workspace to the cloud, on every tab switch). */
+  state.seoModule = m;
 
   document.querySelectorAll('.tn-mod').forEach(b => b.classList.toggle('on', b.dataset.module === m));
   Object.keys(MODULES).forEach(key => {
