@@ -603,6 +603,36 @@ main{padding:18px 22px 22px}
 .syncline.bad .sl-dot{background:var(--bad);box-shadow:0 0 0 4px #fbd5d6}
 .sl-btn{height:32px;padding:0 12px;font-size:12.5px}
 @keyframes slPulse{50%{opacity:.35}}
+.bcline{margin-top:6px}
+.bcline.off .sl-dot{background:#b8c3c8;box-shadow:0 0 0 4px #eef2f3}
+.bcdlg{width:min(820px,100%)!important}
+.bch{padding:20px 24px 12px;border-bottom:1px solid var(--line)}
+.bch h2{margin:0;font:600 20px var(--display);color:var(--ink)}
+.bch p{margin:6px 0 0;color:var(--mute);font-size:13px;max-width:70ch}
+.bcbody{padding:14px 24px 8px;overflow:auto;flex:1;min-height:0}
+.bcbody h3{margin:18px 0 6px;font:600 14px var(--display);color:var(--ink)}
+.bcbody h3:first-child{margin-top:4px}
+.bcbody .hint{color:var(--mute);font-size:12.5px;margin:0 0 8px}
+.bcstat{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--plate,#f3f6f7);font-size:13px}
+.bcstat.bad{background:var(--bad-1);color:#8e1b1b}
+.bctog{display:flex;gap:10px;align-items:center;margin:12px 0 4px;font:600 14px var(--ui);cursor:pointer}
+.bctog input{width:18px;height:18px;accent-color:var(--e-orange)}
+.bcgrid{display:grid;grid-template-columns:minmax(110px,1fr) 1.4fr 1.4fr;gap:6px 10px;align-items:center}
+.bcgrid .hd{font:600 11px var(--ui);text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.bcgrid .nm{font:600 13px var(--ui);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcgrid select{width:100%;height:36px;font-size:13px}
+.bcgrid select.sug{border-color:#f5c99f!important;background-color:#fffaf4}
+.bcf{display:flex;gap:10px;align-items:center;padding:12px 24px;border-top:1px solid var(--line)}
+.bcnote{flex:1;color:var(--mute);font-size:12.5px}
+.bcfilter{width:100%;height:34px;margin:0 0 8px;padding:0 12px}
+.bcb{display:inline-flex;align-items:center;gap:4px;font:600 11.5px var(--ui);padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--mute);text-decoration:none;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+a.bcb{color:#1d6b4a;border-color:#cde9db;background:#f1faf5}
+a.bcb:hover{background:#e3f4ea}
+.bcb.warn{color:#8e1b1b;border-color:#f3c4c5;background:var(--bad-1)}
+.bcb.wait{color:#9a5a12;border-color:#f5d9b8;background:#fff7ee}
+button.bcb{cursor:pointer}
+button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
+.bcrow{margin-top:6px}
 .pdocs{display:flex;gap:10px;margin-top:6px;font:500 12px var(--ui)}
 .pdocs a{color:var(--e-teal);text-decoration:none}
 .pdocs a:hover{text-decoration:underline}
@@ -636,6 +666,7 @@ main{padding:18px 22px 22px}
 </div>
 <div class="syncline" id="syncLine" hidden><span class="sl-dot"></span><span id="syncText"></span><button class="btn sl-btn" type="button" id="syncNow">Sync now</button></div>
 
+<div class="syncline bcline" id="bcLine" hidden><span class="sl-dot"></span><span id="bcText"></span><button class="btn sl-btn" type="button" id="bcRetry" hidden>Try again</button><button class="btn sl-btn" type="button" id="bcOpen">Basecamp settings</button></div>
 <div class="banner" id="banner" role="status"></div>
 <section class="importer" id="importer" hidden>
   <div><b>Bring over the old tracker</b><p>This tracker is empty in the SEO tool. Pick <code>seo-team-tracker-data.json</code> (the export of the Claude tracker) to move its tasks, content sweep and settings over in one go.</p></div>
@@ -719,6 +750,13 @@ main{padding:18px 22px 22px}
   </form>
 </div>
 
+<div class="scrim" id="bcScrim" role="dialog" aria-modal="true" aria-labelledby="bcH">
+  <div class="dlg bcdlg">
+    <div class="bch"><h2 id="bcH">Basecamp &amp; Oversee</h2><p id="bcSub">When a card is assigned to someone, a Basecamp to-do is made for it in the client’s project and it shows up on that person’s Oversee board.</p></div>
+    <div class="bcbody" id="bcBody"></div>
+    <div class="bcf"><span class="bcnote" id="bcNote"></span><button class="btn" type="button" id="bcCancel">Cancel</button><button class="btn primary" type="button" id="bcSave">Save</button></div>
+  </div>
+</div>
 <div class="scrim" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cH">
   <div class="dlg" style="width:min(440px,100%)">
     <h2 id="cH">Are you sure?</h2>
@@ -999,6 +1037,7 @@ function cardEl(id,c){
   if(link){const a=el("a",{class:"ic",href:link,target:"_blank",rel:"noopener",title:"Open source doc","aria-label":"Open source doc",text:"↗"});a.addEventListener("click",e=>e.stopPropagation());r3.append(a);}
   if(c.source)r3.append(el("span",{class:"src",text:cs(c.source),title:cs(c.source)}));
   node.append(r3);
+  const bcb=bcBadge(id,c);if(bcb)node.append(el("div",{class:"bcrow"},bcb));
   node.addEventListener("click",()=>openDialog(id));
   node.addEventListener("keydown",e=>{if(e.key==="Enter")openDialog(id);});
   node.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move";node.classList.add("dragging");dragId=id;});
@@ -1577,24 +1616,54 @@ function makeUser(host){
     profiles:async ids=>Object.fromEntries(ids.map(i=>[i,/^u_/.test(String(i))?{}:{name:String(i)}]))
   };
 }
+/* The old tracker's export is kept in this browser once it has been chosen, so nobody is asked for it
+   again: if the cloud refuses the move (Dec 1, 2026: the daily quota was used up), it finishes by itself
+   the next time the tracker opens. Only what the board doesn't already have is written. */
+const IMPORT_KEY="edgeTrackerImport",IMPORT_DONE="edgeTrackerImportDone";
+const ls={get:k=>{try{return localStorage.getItem(k);}catch(_){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);return true;}catch(_){return false;}}};
+const parseExport=txt=>{let d;try{d=JSON.parse(txt);}catch(_){return null;}return d&&Array.isArray(d.cards)?d:null;};
+let settingsLoaded=false,importing=false,importTried=false,pushesLoaded=false,pagesLoaded=false;
 async function importOld(file){
-  const txt=await file.text();let d;
-  try{d=JSON.parse(txt);}catch(_){toast("That file isn't a tracker export.");return;}
-  if(!d||!Array.isArray(d.cards)){toast("That file isn't a tracker export.");return;}
-  if(cards.size&&!(await ask("Add these tasks too?","The tracker already has "+cards.size+" tasks. The file's tasks will be added alongside them.")))return;
-  const ops=[];
-  for(const c of d.cards)if(c&&c.id&&c.data)ops.push(b=>b.set(db.doc("cards/"+c.id),c.data));
-  for(const p of (d.push||[]))if(p&&p.id&&p.data)ops.push(b=>b.set(db.doc("push/"+p.id),p.data));
-  if(d.settings)ops.push(b=>b.set(db.doc("board/settings"),d.settings));
-  if(d.pages)ops.push(b=>b.set(db.doc("board/pages"),d.pages));
+  const txt=await file.text();const d=parseExport(txt);
+  if(!d){toast("That file isn't a tracker export.");return;}
+  ls.set(IMPORT_KEY,txt);ls.set(IMPORT_DONE,"");
+  await importSaved(true);
+}
+async function importSaved(loud){
+  const d=parseExport(ls.get(IMPORT_KEY)||"");
+  if(!d||importing||!db||!canWrite)return;
+  importing=true;importTried=true;paintImporter();
+  const ops=[];let nCards=0,nPush=0;
+  for(const c of d.cards)if(c&&c.id&&c.data&&!cards.has(c.id)){nCards++;ops.push(b=>b.set(db.doc("cards/"+c.id),c.data));}
+  for(const p of (d.push||[]))if(p&&p.id&&p.data&&!pushes.has(p.id)){nPush++;ops.push(b=>b.set(db.doc("push/"+p.id),p.data));}
+  // settings: the file only fills what the board doesn't have yet (the Deep SEO Audit sync owns the rest)
+  if(d.settings){const miss={};for(const k of Object.keys(d.settings))if(!settings||settings[k]===undefined)miss[k]=d.settings[k];if(Object.keys(miss).length)ops.push(b=>b.set(db.doc("board/settings"),miss,{merge:true}));}
+  if(d.pages&&!pagesDoc)ops.push(b=>b.set(db.doc("board/pages"),d.pages));
   try{
     for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(f=>f(b));await track(b.commit());}
-    $("#importer").hidden=true;
-    toast("Moved over "+d.cards.length+" tasks"+(d.push&&d.push.length?" and "+d.push.length+" content sweep clients":"")+".");
-  }catch(e){handleWriteError(e);}
+    ls.set(IMPORT_DONE,String(Date.now()));
+    if(loud||nCards||nPush)toast(nCards||nPush?"Moved over "+nCards+" tasks"+(nPush?" and "+nPush+" content sweep clients":"")+".":"Everything in that file is already on the board.");
+  }catch(e){if(loud)handleWriteError(e);}
+  importing=false;paintImporter();
 }
 $("#importFile").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];if(f)importOld(f);e.target.value="";});
-function showImporter(){const imp=$("#importer");if(imp)imp.hidden=!(canWrite&&cardsLoaded&&!cards.size&&!settings);}
+function paintImporter(){
+  const imp=$("#importer");if(!imp)return;
+  const saved=!!parseExport(ls.get(IMPORT_KEY)||""),done=!!ls.get(IMPORT_DONE);
+  if(saved&&!done){
+    imp.hidden=!canWrite;
+    imp.querySelector("b").textContent=importing?"Moving the old tracker over…":"The old tracker is waiting to move over";
+    imp.querySelector("p").textContent=importing?"Your saved copy of seo-team-tracker-data.json is going up now.":"Your file is saved in this browser. The cloud didn't take it yet, so it tries again each time the tracker opens; you don't need to pick it again.";
+    imp.querySelector("label").hidden=true;
+    return;
+  }
+  imp.querySelector("label").hidden=false;
+  imp.hidden=!(canWrite&&cardsLoaded&&!cards.size&&!settings);
+}
+function showImporter(){
+  paintImporter();
+  if(!importTried&&cardsLoaded&&pushesLoaded&&pagesLoaded&&settingsLoaded&&parseExport(ls.get(IMPORT_KEY)||"")&&!ls.get(IMPORT_DONE))setTimeout(()=>importSaved(false),800);
+}
 let cardsLoaded=false;
 /* ---------- live sync (team-tracker-sync.js) ---------- */
 let syncDoc=null,syncing=false,hostRef=null;
@@ -1620,6 +1689,145 @@ async function runSync(force){
   syncing=false;paintSync();
 }
 setInterval(paintSync,60000);
+/* ---------- Basecamp & Oversee (team-tracker-basecamp.js in the SEO tool does the work) ---------- */
+let bcInfo=null;
+const bcCfg=()=>settings&&settings.basecamp||null;
+const lc=s=>String(s||"").trim().toLowerCase();
+function bcWants(c){
+  const cfg=bcCfg();if(!cfg||!cfg.on)return false;
+  const P=cfg.people||{};if(!(P[c.lane]&&P[c.lane].id)||c.status==="done")return false;
+  const bc=c.bc||{};if(bc.id||bc.gone)return false;
+  const moved=Date.parse(c.movedAt||c.createdAt||"")||0;
+  return !!bc.force||!cfg.since||!moved||moved>=cfg.since;
+}
+function bcBadge(id,c){
+  const cfg=bcCfg();const bc=c.bc||{};
+  const stop=e=>e.stopPropagation();
+  if(bc.id&&!bc.gone&&bc.url&&bc.state!=="error"){
+    const a=el("a",{class:"bcb",href:bc.url,target:"_blank",rel:"noopener",title:"Open the Basecamp to-do"+(bc.person?" (assigned to "+bc.person+")":""),text:(bc.completed?"✓ ":"")+"Basecamp ↗"});a.addEventListener("click",stop);return a;
+  }
+  if(bc.gone)return el("span",{class:"bcb",text:"Basecamp to-do deleted"});
+  if(bc.state==="error"||bc.state==="blocked"){const b=el("span",{class:"bcb warn",title:bc.msg||"",text:"⚠ Basecamp: "+(bc.msg||"didn't go through")+(bc.state==="error"?" · retrying":"")});return b;}
+  if(!cfg||!cfg.on||!(cfg.people||{})[c.lane]||c.status==="done")return null;
+  if(bcWants(c))return el("span",{class:"bcb wait",text:"Sending to Basecamp…",title:"Goes to Basecamp from any open SEO tool that has Oversee 2.31+"});
+  if(!canWrite)return null;
+  const b=el("button",{class:"bcb",type:"button",title:"This card was assigned before Basecamp was switched on. Send it now.",text:"Send to Basecamp"});
+  b.addEventListener("click",e=>{e.stopPropagation();write(id,{"bc.force":true});});
+  b.addEventListener("keydown",stop);
+  return b;
+}
+function paintBc(){
+  const line=$("#bcLine");if(!line||!hostRef)return;line.hidden=false;
+  const cfg=bcCfg(),I=bcInfo||{};
+  let txt,cls="";
+  const sent=[...cards.values()].filter(c=>c.bc&&c.bc.id).length,waiting=[...cards.values()].filter(bcWants).length,bad=[...cards.values()].filter(c=>c.bc&&(c.bc.state==="error"||c.bc.state==="blocked")).length;
+  if(!cfg||!cfg.on){txt="Basecamp: off · assigned cards aren't sent to Basecamp yet";cls="off";}
+  else if(!I.present){txt="Basecamp: on · "+(I.seen?"this browser has an older Oversee: update it to 2.31+ and reload to send cards from here":"this browser can't send cards (no Oversee 2.31+). Any teammate's open SEO tool with it sends them")+(waiting?" · "+waiting+" waiting":"");cls="bad";}
+  else if(I.envError){txt="Basecamp: "+I.envError;cls="bad";}
+  else if(I.busy){txt="Sending cards to Basecamp…";cls="busy";}
+  else{txt="Basecamp: on · "+sent+" card"+(sent===1?"":"s")+" in Basecamp"+(waiting?" · "+waiting+" waiting":"")+(bad?" · "+bad+" need a look":"")+" · Oversee "+I.version;if(bad)cls="bad";}
+  line.className="syncline bcline"+(cls?" "+cls:"");
+  $("#bcText").textContent=txt;
+  $("#bcRetry").hidden=!(I.envError&&I.present);
+}
+$("#bcRetry").addEventListener("click",()=>{if(hostRef&&hostRef.overseeRetry)hostRef.overseeRetry();});
+$("#bcOpen").addEventListener("click",()=>openBc());
+$("#bcCancel").addEventListener("click",()=>closeBc());
+$("#bcScrim").addEventListener("click",e=>{if(e.target.id==="bcScrim")closeBc();});
+function closeBc(){$("#bcScrim").classList.remove("show");}
+const norm=s=>lc(s).replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
+function matchProject(client,projects){
+  const n=norm(client);if(n.length<3)return null;
+  let best=null,bs=0;
+  for(const p of projects){const pn=norm(p.name);let sc=0;
+    if(pn===n)sc=100;else if(pn.startsWith(n))sc=80;else if(pn.includes(n))sc=60;else if(n.includes(pn)&&pn.length>4)sc=40;
+    if(sc&&/seo/i.test(p.name))sc+=5;
+    if(sc>bs){bs=sc;best=p;}}
+  return best;
+}
+function matchPerson(name,people){const n=lc(name);const hits=people.filter(p=>lc(p.name)===n||lc(p.name).split(/\s+/)[0]===n);return hits.length===1?hits[0]:null;}
+async function openBc(){
+  const sc=$("#bcScrim"),body=$("#bcBody");sc.classList.add("show");
+  const cfg=JSON.parse(JSON.stringify(bcCfg()||{}));
+  const I=bcInfo||{};
+  body.replaceChildren();$("#bcNote").textContent="";
+  $("#bcSave").disabled=!canWrite;
+  if(!I.present){
+    body.append(el("div",{class:"bcstat bad",text:I.seen?"This browser has Oversee "+I.version+". Update it to 2.31 or newer, then reload the SEO tool.":"Oversee isn't in this browser, or the SEO tool was open before it was installed. Install or update Oversee (2.31+), reload the SEO tool, and open this again."}));
+    body.append(el("p",{class:"hint",text:"Basecamp is reached through Oversee with each person's own Basecamp login, so nothing else needs signing in."}));
+    $("#bcSave").disabled=true;return;
+  }
+  body.append(el("div",{class:"bcstat",text:"Loading people and projects from Basecamp…"}));
+  let people,projects;
+  try{[people,projects]=await Promise.all([hostRef.basecamp("people"),hostRef.basecamp("projects")]);}
+  catch(e){body.replaceChildren(el("div",{class:"bcstat bad",text:e.message}));$("#bcSave").disabled=true;return;}
+  projects.sort((a,b)=>a.name.localeCompare(b.name));people.sort((a,b)=>a.name.localeCompare(b.name));
+  const P=cfg.people||{},PR=cfg.projects||{};
+  const listCache=new Map(),colCache=new Map();
+  const lists=pid=>{if(!listCache.has(pid))listCache.set(pid,hostRef.basecamp("lists",{projectId:pid}).catch(()=>[]));return listCache.get(pid);};
+  const cols=pid=>{if(!colCache.has(pid))colCache.set(pid,hostRef.basecamp("columns",{personId:pid}).then(r=>r.columns).catch(()=>[]));return colCache.get(pid);};
+  const opt=(v,t,sel)=>el("option",{value:v,text:t,selected:sel?"selected":null});
+  body.replaceChildren(el("div",{class:"bcstat",text:"Connected to Basecamp as "+((await hostRef.basecamp("ping").catch(()=>({}))).me||{}).name+" through Oversee "+I.version+"."}));
+  const tog=el("input",{type:"checkbox",id:"bcOn"});tog.checked=!!cfg.on;
+  body.append(el("label",{class:"bctog"},tog,"Make a Basecamp to-do when a card is assigned to someone"));
+  body.append(el("p",{class:"hint",text:cfg.since?"Cards assigned before "+new Date(cfg.since).toLocaleDateString("en-CA",{month:"short",day:"numeric"})+" only go to Basecamp when you click “Send to Basecamp” on them.":"Cards already assigned before you switch this on stay put; each gets a “Send to Basecamp” button."}));
+  /* people */
+  body.append(el("h3",{text:"Who's who"}),el("p",{class:"hint",text:"The Basecamp person each tracker lane assigns to, and the column their new to-dos land in on their Oversee board."}));
+  const pg=el("div",{class:"bcgrid"},el("span",{class:"hd",text:"Tracker"}),el("span",{class:"hd",text:"Basecamp person"}),el("span",{class:"hd",text:"Oversee column"}));
+  const rowsP=[];
+  for(const t of TEAM){
+    const cur=P[t.id]||{};const sug=!cur.id&&matchPerson(t.name,people);
+    const ps=el("select",{class:sug?"sug":""},opt("","Don't send to Basecamp"),...people.map(p=>opt(p.id,p.name,(cur.id||(sug&&sug.id))===p.id)));
+    const cs=el("select");
+    const fillCols=async()=>{const pid=ps.value;cs.replaceChildren(opt("","New tasks (inbox)"));cs.disabled=!pid;if(!pid)return;const cl=await cols(pid);if(ps.value!==pid)return;cl.filter(c=>!c.inbox).forEach(c=>cs.append(opt(c.id,(c.emoji?c.emoji+" ":"")+c.name,cur.col===c.id)));};
+    ps.addEventListener("change",()=>{ps.classList.remove("sug");fillCols();});fillCols();
+    pg.append(el("span",{class:"nm",text:t.name}),ps,cs);rowsP.push([t.id,ps,cs]);
+  }
+  body.append(pg);
+  /* clients */
+  const names=new Map();
+  const addName=n=>{n=String(n||"").trim();if(n&&!names.has(lc(n)))names.set(lc(n),n);};
+  (hostRef.clients?hostRef.clients():[]).forEach(addName);
+  cards.forEach(c=>(c.clients||[]).forEach(addName));pushes.forEach(p=>addName(p.client));
+  Object.keys(PR).forEach(k=>addName((PR[k]&&PR[k].client)||k));
+  body.append(el("h3",{text:"Client projects"}),el("p",{class:"hint",text:"Where each client's to-dos go. Suggestions are highlighted; the list is the project's SEO list unless you pick another."}));
+  const filt=el("input",{class:"bcfilter",type:"search",placeholder:"Find a client"});body.append(filt);
+  const cg=el("div",{class:"bcgrid"},el("span",{class:"hd",text:"Client"}),el("span",{class:"hd",text:"Basecamp project"}),el("span",{class:"hd",text:"To-do list"}));
+  const rowsC=[];
+  const projRow=(label,cur,sug)=>{
+    const ps=el("select",{class:sug?"sug":""},opt("","—"),...projects.map(p=>opt(p.id,p.name,(cur.id||(sug&&sug.id))===p.id)));
+    const ls=el("select");
+    const fill=async()=>{const pid=ps.value;ls.replaceChildren(opt("","SEO list (automatic)"));ls.disabled=!pid;if(!pid)return;const L=await lists(pid);if(ps.value!==pid)return;L.forEach(l=>ls.append(opt(l.id,l.name,cur.list===l.id)));};
+    ps.addEventListener("change",()=>{ps.classList.remove("sug");fill();});
+    ls.addEventListener("focus",fill,{once:true});
+    if(cur.list)fill();
+    return [ps,ls];
+  };
+  [...names.values()].sort((a,b)=>a.localeCompare(b)).forEach(n=>{
+    const cur=PR[lc(n)]||{};const sug=!cur.id&&matchProject(n,projects);
+    const [ps,ls]=projRow(n,cur,sug);const nm=el("span",{class:"nm",text:n,title:n});
+    cg.append(nm,ps,ls);rowsC.push([n,ps,ls,nm]);
+  });
+  body.append(cg);
+  filt.addEventListener("input",()=>{const q=lc(filt.value);rowsC.forEach(([n,ps,ls,nm])=>{const on=!q||lc(n).includes(q);[nm,ps,ls].forEach(x=>x.style.display=on?"":"none");});});
+  body.append(el("h3",{text:"Cards with several clients"}),el("p",{class:"hint",text:"A card covering more than one client goes here. Leave it empty to ask for the card to be split by client first."}));
+  const fg=el("div",{class:"bcgrid"});const [fps,fls]=projRow("",cfg.fallback||{},null);fg.append(el("span",{class:"nm",text:"Shared cards"}),fps,fls);body.append(fg);
+  $("#bcSave").onclick=async()=>{
+    const people={};rowsP.forEach(([k,ps,cs])=>{if(ps.value){const pp=people_[ps.value];people[k]={id:ps.value,name:pp?pp.name:"",col:cs.value||"",colName:cs.value?cs.selectedOptions[0].textContent:""};}});
+    const projs={};rowsC.forEach(([n,ps,ls])=>{if(ps.value){const pr=proj_[ps.value];projs[lc(n)]={client:n,id:ps.value,name:pr?pr.name:"",list:ls.value||"",listName:ls.value?ls.selectedOptions[0].textContent:""};}});
+    const fb=fps.value?{id:fps.value,name:(proj_[fps.value]||{}).name||"",list:fls.value||"",listName:fls.value?fls.selectedOptions[0].textContent:""}:null;
+    const on=tog.checked;
+    const next={on,since:cfg.since||(on?Date.now():null),people,projects:projs,fallback:fb,by:(hostRef.me&&hostRef.me())||"",at:Date.now()};
+    $("#bcSave").disabled=true;$("#bcNote").textContent="Saving…";
+    try{
+      const ref=db.doc("board/settings");
+      try{await track(ref.update({basecamp:next}));}catch(e){if(e&&e.code==="not-found")await track(ref.set({basecamp:next},{merge:true}));else throw e;}
+      closeBc();toast(on?"Basecamp is on: assigned cards go to Basecamp.":"Basecamp settings saved.");
+    }catch(e){handleWriteError(e);$("#bcNote").textContent="";}
+    $("#bcSave").disabled=false;
+  };
+  const people_=Object.fromEntries(people.map(p=>[p.id,p])),proj_=Object.fromEntries(projects.map(p=>[p.id,p]));
+}
 /* read-only view for the guard tests (tests/test_team_tracker.py) */
 window.TRACKER={cards:()=>cards,pages:()=>pagesDoc,settings:()=>settings};
 
@@ -1633,19 +1841,20 @@ $("#lanes").replaceChildren(el("div",{class:"empty",text:"Loading the board…"}
     if(!fdb||!uid){banner("Sign in to the SEO tool to see and update the board.");$("#lanes").replaceChildren();return false;}
     db=makeDb(fdb,uid,host.plain);user=makeUser(host);hostRef=host;
     $("#syncNow").addEventListener("click",()=>runSync(true));
+    if(host.oversee)host.oversee(i=>{bcInfo=i;paintBc();});
     const extra=host.clients?host.clients():[];
     if(extra.length){const dl=$("#clientList");const have=new Set([...dl.options].map(o=>o.value.toLowerCase()));extra.forEach(n=>{if(n&&!have.has(n.toLowerCase())){have.add(n.toLowerCase());dl.append(el("option",{value:n}));}});}
     let gotCards=false;
     const timer=setTimeout(()=>{if(!gotCards)banner("The board is taking a while to load. It may be out of date until it connects.");},10000);
-    db.doc("board/settings").onSnapshot(s=>{settings=s.exists?s.data():null;renderStats();renderFilters();renderTop();renderLanes();showImporter();},()=>{});
-    db.doc("board/pages").onSnapshot(s=>{pagesDoc=s.exists?s.data():null;},()=>{});
+    db.doc("board/settings").onSnapshot(s=>{settings=s.exists?s.data():null;settingsLoaded=true;paintBc();renderStats();renderFilters();renderTop();renderLanes();showImporter();},()=>{});
+    db.doc("board/pages").onSnapshot(s=>{pagesDoc=s.exists?s.data():null;pagesLoaded=true;showImporter();},()=>{});
     db.doc("board/sync").onSnapshot(s=>{syncDoc=s.exists?s.data():null;paintSync();},()=>{});
     setTimeout(()=>runSync(false),1200);
-    db.collection("push").onSnapshot(snap=>{const m=new Map();for(const d of snap.docs)m.set(d.id,d.data());pushes=m;renderFilters();render();},()=>{});
+    db.collection("push").onSnapshot(snap=>{const m=new Map();for(const d of snap.docs)m.set(d.id,d.data());pushes=m;pushesLoaded=true;renderFilters();render();showImporter();},()=>{});
     db.collection("cards").onSnapshot(snap=>{
       const m=new Map();for(const d of snap.docs)m.set(d.id,d.data());cards=m;
       if(!snap.metadata.fromCache){gotCards=true;cardsLoaded=true;clearTimeout(timer);banner(null);}
-      renderFilters();render();showImporter();
+      renderFilters();render();showImporter();paintBc();
     },err=>{clearTimeout(timer);banner(err&&err.code==="permission-denied"?"Your sign-in can't open the tracker. Sign in to the SEO tool again.":"The board couldn't load. Reopen it to try again.");});
     return true;
   };

@@ -34,7 +34,11 @@ window.EDGE_TRACKER_HOST = {
   plain: v => JSON.parse(JSON.stringify(v)),
   /* the sync runs in this page too, so everything it writes is this page's own */
   sync: o => window.EdgeTrackerSync ? EdgeTrackerSync.run(Object.assign({fdb: fbDb, uid: fbUid, key: firebaseConfig.apiKey, who: window.EDGE_TRACKER_HOST.me()}, JSON.parse(JSON.stringify(o || {})))) : Promise.resolve({skipped: 'no sync'}),
-  close: () => close()
+  close: () => close(),
+  /* Basecamp, through the Oversee extension (team-tracker-basecamp.js) */
+  basecamp: (action, args) => window.EdgeOversee ? EdgeOversee.call(action, JSON.parse(JSON.stringify(args || {}))) : Promise.reject(new Error('Basecamp link not loaded')),
+  oversee: f => window.EdgeOversee ? EdgeOversee.subscribe(f) : () => {},
+  overseeRetry: () => window.EdgeOversee && EdgeOversee.retry()
 };
 
 /* Live sync with the Deep SEO Audit folder keeps running while anyone has the tool open, even with the
@@ -89,7 +93,7 @@ function open(){
   if (!frame){
     frame = document.createElement('iframe');
     frame.title = 'SEO team tracker';
-    frame.src = 'team-tracker.html?v=3';
+    frame.src = 'team-tracker.html?v=4';
     frame.addEventListener('load', () => {
       const l = $('trkLoad'); if (l) l.classList.add('gone');
       /* Escape inside the tracker closes the panel too, unless one of its own dialogs is open. */
