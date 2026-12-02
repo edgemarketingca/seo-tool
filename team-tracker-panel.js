@@ -35,7 +35,7 @@ window.EDGE_TRACKER_HOST = {
   /* the sync runs in this page too, so everything it writes is this page's own */
   sync: o => window.EdgeTrackerSync ? EdgeTrackerSync.run(Object.assign({fdb: fbDb, uid: fbUid, key: firebaseConfig.apiKey, who: window.EDGE_TRACKER_HOST.me()}, JSON.parse(JSON.stringify(o || {})))) : Promise.resolve({skipped: 'no sync'}),
   close: () => close(),
-  /* Basecamp, through the Oversee extension (team-tracker-basecamp.js) */
+  /* Basecamp, through the Baseboard extension (team-tracker-basecamp.js) */
   basecamp: (action, args) => window.EdgeOversee ? EdgeOversee.call(action, JSON.parse(JSON.stringify(args || {}))) : Promise.reject(new Error('Basecamp link not loaded')),
   oversee: f => window.EdgeOversee ? EdgeOversee.subscribe(f) : () => {},
   overseeRetry: () => window.EdgeOversee && EdgeOversee.retry()
@@ -55,6 +55,7 @@ const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" widt
 
 const css = `
 .os-sub-b.os-sub-trk{position:relative}
+.os-sub-b.os-sub-bb img{width:16px;height:16px;border-radius:4px;display:block;flex:none;box-shadow:0 1px 2px rgba(10,69,82,.25)}
 body.trk-open .eu-dock{opacity:0;pointer-events:none;transform:translateY(12px)}
 .trk-panel{position:fixed;left:0;right:0;bottom:0;top:var(--trk-top,64px);z-index:60;display:flex;flex-direction:column;
   background:#f7f9f9;border-top:1px solid #e4eaeb;box-shadow:0 -24px 60px -30px rgba(0,40,46,.35);
@@ -93,7 +94,7 @@ function open(){
   if (!frame){
     frame = document.createElement('iframe');
     frame.title = 'SEO team tracker';
-    frame.src = 'team-tracker.html?v=4';
+    frame.src = 'team-tracker.html?v=6';
     frame.addEventListener('load', () => {
       const l = $('trkLoad'); if (l) l.classList.add('gone');
       /* Escape inside the tracker closes the panel too, unless one of its own dialogs is open. */
@@ -145,8 +146,23 @@ function addButton(){
   const after = sub.querySelector('.os-sub-b[data-sub="gbp"]');
   if (after && after.nextSibling) sub.insertBefore(b, after.nextSibling); else sub.appendChild(b);
   b.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+  /* Baseboard (the team's Kanban boards in Basecamp): a shortcut right beside the tracker. With the
+     extension installed it switches to (or opens) Basecamp with the boards up; without it, it says how to get it. */
+  const bb = document.createElement('button');
+  bb.type = 'button'; bb.id = 'osSubBb'; bb.className = 'os-sub-b os-sub-bb';
+  bb.title = 'Open Baseboard: the team’s boards in Basecamp';
+  bb.innerHTML = '<img src="baseboard-mark.svg" alt="" width="16" height="16"><span class="l">Baseboard</span>';
+  b.after(bb);
+  bb.addEventListener('click', async e => {
+    e.stopPropagation();
+    if (window.EdgeOversee && EdgeOversee.present()){
+      try{ await EdgeOversee.call('open', {}, 15000); return; }catch(er){}
+    }
+    /* no extension in this browser: say so rather than sending anyone off to a page */
+    try{ if (typeof toast === 'function') toast('Baseboard lives inside Basecamp. Install the Baseboard extension (2.32+) and reload to open it straight from here.'); }catch(er){}
+  });
   /* Going anywhere else in the tool closes the panel. */
-  sub.addEventListener('click', e => { const x = e.target.closest('.os-sub-b'); if (x && x !== b){ wasOn = null; close(); } }, true);
+  sub.addEventListener('click', e => { const x = e.target.closest('.os-sub-b'); if (x && x !== b && x !== bb){ wasOn = null; close(); } }, true);
   const secs = $('osSecs'); if (secs) secs.addEventListener('click', () => close());
   const home = $('tnHome'); if (home) home.addEventListener('click', () => close());
   return true;

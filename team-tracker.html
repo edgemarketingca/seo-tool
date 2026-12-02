@@ -633,6 +633,12 @@ a.bcb:hover{background:#e3f4ea}
 button.bcb{cursor:pointer}
 button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 .bcrow{margin-top:6px}
+.colDlg{width:min(560px,100%)!important}
+.colpick{display:flex;flex-direction:column;gap:8px}
+.colpick button{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font:500 14px var(--ui);cursor:pointer;color:var(--ink)}
+.colpick button:hover{border-color:var(--e-orange);background:#fffaf4}
+.colpick .after{color:var(--mute);font-size:12.5px;min-width:44px}
+.bcok{font:600 12.5px var(--ui);color:#1d6b4a}
 .pdocs{display:flex;gap:10px;margin-top:6px;font:500 12px var(--ui)}
 .pdocs a{color:var(--e-teal);text-decoration:none}
 .pdocs a:hover{text-decoration:underline}
@@ -752,9 +758,16 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 
 <div class="scrim" id="bcScrim" role="dialog" aria-modal="true" aria-labelledby="bcH">
   <div class="dlg bcdlg">
-    <div class="bch"><h2 id="bcH">Basecamp &amp; Oversee</h2><p id="bcSub">When a card is assigned to someone, a Basecamp to-do is made for it in the client’s project and it shows up on that person’s Oversee board.</p></div>
+    <div class="bch"><h2 id="bcH">Basecamp &amp; Baseboard</h2><p id="bcSub">When a card is assigned to someone, a Basecamp to-do is made for it in the client’s project and it shows up on that person’s Baseboard board.</p></div>
     <div class="bcbody" id="bcBody"></div>
     <div class="bcf"><span class="bcnote" id="bcNote"></span><button class="btn" type="button" id="bcCancel">Cancel</button><button class="btn primary" type="button" id="bcSave">Save</button></div>
+  </div>
+</div>
+<div class="scrim" id="colScrim" role="dialog" aria-modal="true" aria-labelledby="colH">
+  <div class="dlg bcdlg colDlg">
+    <div class="bch"><h2 id="colH">Where should “New SEO Tasks” go?</h2><p id="colSub"></p></div>
+    <div class="bcbody" id="colBody"></div>
+    <div class="bcf"><span class="bcnote" id="colNote"></span><button class="btn" type="button" id="colCancel">Not now</button></div>
   </div>
 </div>
 <div class="scrim" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cH">
@@ -1689,7 +1702,7 @@ async function runSync(force){
   syncing=false;paintSync();
 }
 setInterval(paintSync,60000);
-/* ---------- Basecamp & Oversee (team-tracker-basecamp.js in the SEO tool does the work) ---------- */
+/* ---------- Basecamp & Baseboard (team-tracker-basecamp.js in the SEO tool does the work) ---------- */
 let bcInfo=null;
 const bcCfg=()=>settings&&settings.basecamp||null;
 const lc=s=>String(s||"").trim().toLowerCase();
@@ -1704,17 +1717,56 @@ function bcBadge(id,c){
   const cfg=bcCfg();const bc=c.bc||{};
   const stop=e=>e.stopPropagation();
   if(bc.id&&!bc.gone&&bc.url&&bc.state!=="error"){
-    const a=el("a",{class:"bcb",href:bc.url,target:"_blank",rel:"noopener",title:"Open the Basecamp to-do"+(bc.person?" (assigned to "+bc.person+")":""),text:(bc.completed?"✓ ":"")+"Basecamp ↗"});a.addEventListener("click",stop);return a;
+    const its=Array.isArray(bc.items)?bc.items.filter(i=>!i.gone):[];
+    const n=its.length>1?its.length:0,doneN=its.filter(i=>i.completed).length;
+    const a=el("a",{class:"bcb",href:bc.url,target:"_blank",rel:"noopener",title:n?its.map(i=>(i.completed?"✓ ":"")+(i.client||"to-do")).join("\n")+"\n(opens the first)":"Open the Basecamp to-do"+(bc.person?" (assigned to "+bc.person+")":""),text:(bc.completed?"✓ ":"")+"Basecamp"+(n?" · "+(doneN?doneN+"/":"")+n+" to-dos":"")+" ↗"});a.addEventListener("click",stop);return a;
+  }
+  if(bc.state==="column"){
+    const b=el("button",{class:"bcb warn",type:"button",title:bc.msg||"",text:"⚠ Choose where “New SEO Tasks” goes on "+c.lane+"’s board"});
+    b.addEventListener("click",e=>{e.stopPropagation();askColumn(c.lane,true);});b.addEventListener("keydown",stop);return b;
   }
   if(bc.gone)return el("span",{class:"bcb",text:"Basecamp to-do deleted"});
   if(bc.state==="error"||bc.state==="blocked"){const b=el("span",{class:"bcb warn",title:bc.msg||"",text:"⚠ Basecamp: "+(bc.msg||"didn't go through")+(bc.state==="error"?" · retrying":"")});return b;}
   if(!cfg||!cfg.on||!(cfg.people||{})[c.lane]||c.status==="done")return null;
-  if(bcWants(c))return el("span",{class:"bcb wait",text:"Sending to Basecamp…",title:"Goes to Basecamp from any open SEO tool that has Oversee 2.31+"});
+  if(bcWants(c))return el("span",{class:"bcb wait",text:"Sending to Basecamp…",title:"Goes to Basecamp from any open SEO tool that has Baseboard 2.32+"});
   if(!canWrite)return null;
   const b=el("button",{class:"bcb",type:"button",title:"This card was assigned before Basecamp was switched on. Send it now.",text:"Send to Basecamp"});
   b.addEventListener("click",e=>{e.stopPropagation();write(id,{"bc.force":true});});
   b.addEventListener("keydown",stop);
   return b;
+}
+/* A person's Baseboard board without a "New SEO Tasks" column: ask after which column to add it (once per
+   visit unless asked for), save the answer, and the waiting cards go as soon as it's saved. */
+const askedCol=new Set();
+async function askColumn(person,force){
+  const cfg=bcCfg();const P=cfg&&cfg.people&&cfg.people[person];
+  if(!P||!P.id||!hostRef||!hostRef.basecamp||!canWrite)return;
+  if(!force&&(askedCol.has(person)||$("#colScrim").classList.contains("show")||$("#bcScrim").classList.contains("show")))return;
+  askedCol.add(person);
+  const sc=$("#colScrim"),body=$("#colBody");
+  $("#colSub").textContent=person+"’s Baseboard board has no column called “New SEO Tasks”. Pick the column it should go after; it’s added there and "+person+"’s SEO cards land in it.";
+  body.replaceChildren(el("div",{class:"bcstat",text:"Loading "+person+"’s columns…"}));$("#colNote").textContent="";
+  sc.classList.add("show");
+  let r;try{r=await hostRef.basecamp("columns",{personId:P.id,colName:"New SEO Tasks"});}catch(e){body.replaceChildren(el("div",{class:"bcstat bad",text:e.message}));return;}
+  if(r.seo){body.replaceChildren(el("div",{class:"bcstat",text:"It’s there now. The waiting cards will go in a moment."}));await saveAfter(person,null);setTimeout(()=>sc.classList.remove("show"),1200);return;}
+  const box=el("div",{class:"colpick"});
+  const pick=(id,label)=>{const b=el("button",{type:"button"},el("span",{class:"after",text:id===""?"":"After"}),label);b.addEventListener("click",async()=>{$("#colNote").textContent="Saving…";await saveAfter(person,id);sc.classList.remove("show");toast("“New SEO Tasks” will be added "+(id===""?"at the start of":"after "+label+" on")+" "+person+"’s board.");});return b;};
+  box.append(pick("","At the start of the board"));
+  (r.columns||[]).forEach(c=>box.append(pick(c.id,(c.emoji?c.emoji+" ":"")+c.name)));
+  body.replaceChildren(box);
+}
+async function saveAfter(person,after){
+  const cfg=JSON.parse(JSON.stringify(bcCfg()||{}));if(!cfg.people||!cfg.people[person])return;
+  if(after==null)delete cfg.people[person].after;else cfg.people[person].after=after;
+  cfg.at=Date.now();
+  try{await track(db.doc("board/settings").update({basecamp:cfg}));}catch(e){handleWriteError(e);}
+}
+$("#colCancel").addEventListener("click",()=>$("#colScrim").classList.remove("show"));
+$("#colScrim").addEventListener("click",e=>{if(e.target.id==="colScrim")$("#colScrim").classList.remove("show");});
+function maybeAskColumn(){
+  if(!bcInfo||!bcInfo.present)return;
+  const who=[...new Set([...cards.values()].filter(c=>c.bc&&c.bc.state==="column").map(c=>c.lane))].find(p=>!askedCol.has(p));
+  if(who)askColumn(who,false);
 }
 function paintBc(){
   const line=$("#bcLine");if(!line||!hostRef)return;line.hidden=false;
@@ -1722,13 +1774,14 @@ function paintBc(){
   let txt,cls="";
   const sent=[...cards.values()].filter(c=>c.bc&&c.bc.id).length,waiting=[...cards.values()].filter(bcWants).length,bad=[...cards.values()].filter(c=>c.bc&&(c.bc.state==="error"||c.bc.state==="blocked")).length;
   if(!cfg||!cfg.on){txt="Basecamp: off · assigned cards aren't sent to Basecamp yet";cls="off";}
-  else if(!I.present){txt="Basecamp: on · "+(I.seen?"this browser has an older Oversee: update it to 2.31+ and reload to send cards from here":"this browser can't send cards (no Oversee 2.31+). Any teammate's open SEO tool with it sends them")+(waiting?" · "+waiting+" waiting":"");cls="bad";}
+  else if(!I.present){txt="Basecamp: on · "+(I.seen?"this browser has an older Baseboard: update it to 2.32+ and reload to send cards from here":"this browser can't send cards (no Baseboard 2.32+). Any teammate's open SEO tool with it sends them")+(waiting?" · "+waiting+" waiting":"");cls="bad";}
   else if(I.envError){txt="Basecamp: "+I.envError;cls="bad";}
   else if(I.busy){txt="Sending cards to Basecamp…";cls="busy";}
-  else{txt="Basecamp: on · "+sent+" card"+(sent===1?"":"s")+" in Basecamp"+(waiting?" · "+waiting+" waiting":"")+(bad?" · "+bad+" need a look":"")+" · Oversee "+I.version;if(bad)cls="bad";}
+  else{txt="Basecamp: on · "+sent+" card"+(sent===1?"":"s")+" in Basecamp"+(waiting?" · "+waiting+" waiting":"")+(bad?" · "+bad+" need a look":"")+" · Baseboard "+I.version;if(bad)cls="bad";}
   line.className="syncline bcline"+(cls?" "+cls:"");
   $("#bcText").textContent=txt;
   $("#bcRetry").hidden=!(I.envError&&I.present);
+  maybeAskColumn();
 }
 $("#bcRetry").addEventListener("click",()=>{if(hostRef&&hostRef.overseeRetry)hostRef.overseeRetry();});
 $("#bcOpen").addEventListener("click",()=>openBc());
@@ -1753,8 +1806,8 @@ async function openBc(){
   body.replaceChildren();$("#bcNote").textContent="";
   $("#bcSave").disabled=!canWrite;
   if(!I.present){
-    body.append(el("div",{class:"bcstat bad",text:I.seen?"This browser has Oversee "+I.version+". Update it to 2.31 or newer, then reload the SEO tool.":"Oversee isn't in this browser, or the SEO tool was open before it was installed. Install or update Oversee (2.31+), reload the SEO tool, and open this again."}));
-    body.append(el("p",{class:"hint",text:"Basecamp is reached through Oversee with each person's own Basecamp login, so nothing else needs signing in."}));
+    body.append(el("div",{class:"bcstat bad",text:I.seen?"This browser has Baseboard "+I.version+". Update it to 2.32 or newer, then reload the SEO tool.":"Baseboard isn't in this browser, or the SEO tool was open before it was installed. Install or update Baseboard (2.32+), reload the SEO tool, and open this again."}));
+    body.append(el("p",{class:"hint",text:"Basecamp is reached through Baseboard with each person's own Basecamp login, so nothing else needs signing in."}));
     $("#bcSave").disabled=true;return;
   }
   body.append(el("div",{class:"bcstat",text:"Loading people and projects from Basecamp…"}));
@@ -1765,21 +1818,23 @@ async function openBc(){
   const P=cfg.people||{},PR=cfg.projects||{};
   const listCache=new Map(),colCache=new Map();
   const lists=pid=>{if(!listCache.has(pid))listCache.set(pid,hostRef.basecamp("lists",{projectId:pid}).catch(()=>[]));return listCache.get(pid);};
-  const cols=pid=>{if(!colCache.has(pid))colCache.set(pid,hostRef.basecamp("columns",{personId:pid}).then(r=>r.columns).catch(()=>[]));return colCache.get(pid);};
+  const cols=pid=>{if(!colCache.has(pid))colCache.set(pid,hostRef.basecamp("columns",{personId:pid,colName:"New SEO Tasks"}).catch(()=>({columns:[]})));return colCache.get(pid);};
   const opt=(v,t,sel)=>el("option",{value:v,text:t,selected:sel?"selected":null});
-  body.replaceChildren(el("div",{class:"bcstat",text:"Connected to Basecamp as "+((await hostRef.basecamp("ping").catch(()=>({}))).me||{}).name+" through Oversee "+I.version+"."}));
+  body.replaceChildren(el("div",{class:"bcstat",text:"Connected to Basecamp as "+((await hostRef.basecamp("ping").catch(()=>({}))).me||{}).name+" through Baseboard "+I.version+"."}));
   const tog=el("input",{type:"checkbox",id:"bcOn"});tog.checked=!!cfg.on;
   body.append(el("label",{class:"bctog"},tog,"Make a Basecamp to-do when a card is assigned to someone"));
   body.append(el("p",{class:"hint",text:cfg.since?"Cards assigned before "+new Date(cfg.since).toLocaleDateString("en-CA",{month:"short",day:"numeric"})+" only go to Basecamp when you click “Send to Basecamp” on them.":"Cards already assigned before you switch this on stay put; each gets a “Send to Basecamp” button."}));
   /* people */
-  body.append(el("h3",{text:"Who's who"}),el("p",{class:"hint",text:"The Basecamp person each tracker lane assigns to, and the column their new to-dos land in on their Oversee board."}));
-  const pg=el("div",{class:"bcgrid"},el("span",{class:"hd",text:"Tracker"}),el("span",{class:"hd",text:"Basecamp person"}),el("span",{class:"hd",text:"Oversee column"}));
+  body.append(el("h3",{text:"Who's who"}),el("p",{class:"hint",text:"The Basecamp person each tracker lane assigns to. Their SEO to-dos land in the “New SEO Tasks” column on their Baseboard board; where a board doesn't have one, pick the column it's added after."}));
+  const pg=el("div",{class:"bcgrid"},el("span",{class:"hd",text:"Tracker"}),el("span",{class:"hd",text:"Basecamp person"}),el("span",{class:"hd",text:"“New SEO Tasks” column"}));
   const rowsP=[];
   for(const t of TEAM){
     const cur=P[t.id]||{};const sug=!cur.id&&matchPerson(t.name,people);
     const ps=el("select",{class:sug?"sug":""},opt("","Don't send to Basecamp"),...people.map(p=>opt(p.id,p.name,(cur.id||(sug&&sug.id))===p.id)));
-    const cs=el("select");
-    const fillCols=async()=>{const pid=ps.value;cs.replaceChildren(opt("","New tasks (inbox)"));cs.disabled=!pid;if(!pid)return;const cl=await cols(pid);if(ps.value!==pid)return;cl.filter(c=>!c.inbox).forEach(c=>cs.append(opt(c.id,(c.emoji?c.emoji+" ":"")+c.name,cur.col===c.id)));};
+    const cs=el("select");cs.dataset.seo="";
+    const fillCols=async()=>{const pid=ps.value;cs.replaceChildren(opt("","—"));cs.disabled=!pid;cs.dataset.seo="";if(!pid)return;cs.replaceChildren(opt("","Loading…"));const r=await cols(pid);if(ps.value!==pid)return;
+      if(r.seo){cs.dataset.seo="1";cs.replaceChildren(opt("","✓ On their board"));cs.disabled=true;return;}
+      cs.replaceChildren(opt("","Ask when the first card goes"),opt("@start","Add it at the start",cur.after===""),...(r.columns||[]).map(c=>opt(c.id,"Add it after "+(c.emoji?c.emoji+" ":"")+c.name,cur.after===c.id)));};
     ps.addEventListener("change",()=>{ps.classList.remove("sug");fillCols();});fillCols();
     pg.append(el("span",{class:"nm",text:t.name}),ps,cs);rowsP.push([t.id,ps,cs]);
   }
@@ -1810,10 +1865,10 @@ async function openBc(){
   });
   body.append(cg);
   filt.addEventListener("input",()=>{const q=lc(filt.value);rowsC.forEach(([n,ps,ls,nm])=>{const on=!q||lc(n).includes(q);[nm,ps,ls].forEach(x=>x.style.display=on?"":"none");});});
-  body.append(el("h3",{text:"Cards with several clients"}),el("p",{class:"hint",text:"A card covering more than one client goes here. Leave it empty to ask for the card to be split by client first."}));
-  const fg=el("div",{class:"bcgrid"});const [fps,fls]=projRow("",cfg.fallback||{},null);fg.append(el("span",{class:"nm",text:"Shared cards"}),fps,fls);body.append(fg);
+  body.append(el("h3",{text:"Cards with no client"}),el("p",{class:"hint",text:"A card covering several clients makes one to-do in each client's project. A card with no client at all goes here (leave empty to ask for a client first)."}));
+  const fg=el("div",{class:"bcgrid"});const [fps,fls]=projRow("",cfg.fallback||{},null);fg.append(el("span",{class:"nm",text:"No client"}),fps,fls);body.append(fg);
   $("#bcSave").onclick=async()=>{
-    const people={};rowsP.forEach(([k,ps,cs])=>{if(ps.value){const pp=people_[ps.value];people[k]={id:ps.value,name:pp?pp.name:"",col:cs.value||"",colName:cs.value?cs.selectedOptions[0].textContent:""};}});
+    const people={};rowsP.forEach(([k,ps,cs])=>{if(ps.value){const pp=people_[ps.value];const o={id:ps.value,name:pp?pp.name:""};if(!cs.dataset.seo&&cs.value)o.after=cs.value==="@start"?"":cs.value;people[k]=o;}});
     const projs={};rowsC.forEach(([n,ps,ls])=>{if(ps.value){const pr=proj_[ps.value];projs[lc(n)]={client:n,id:ps.value,name:pr?pr.name:"",list:ls.value||"",listName:ls.value?ls.selectedOptions[0].textContent:""};}});
     const fb=fps.value?{id:fps.value,name:(proj_[fps.value]||{}).name||"",list:fls.value||"",listName:fls.value?fls.selectedOptions[0].textContent:""}:null;
     const on=tog.checked;
