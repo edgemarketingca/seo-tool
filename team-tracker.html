@@ -654,6 +654,38 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 .ogcell.sY{background:#fff3d6;color:#8a5b00;border-color:#f5e0a8}
 .ogcell.sR{background:#fde4e4;color:#a12626;border-color:#f3c4c5}
 .ogcell:disabled{cursor:default}
+
+/* ---- the add-a-task panel and the filters are gone for good ---- */
+#meeting,.filters{display:none!important}
+[hidden]{display:none!important}
+/* ---- sweep table: one clean grid ---- */
+.cohort{overflow-x:auto!important}
+.ptable{min-width:0!important;width:100%}
+.ptable th:first-child{width:190px!important}.ptable th:last-child{width:110px!important}
+.ptable thead th{border-top:0!important;border-bottom:1px solid var(--line)!important;background:var(--plate)!important}
+.ptable thead th+th,.ptable td+td{border-left:1px solid var(--line)!important}
+.ptable td{border-bottom:1px solid var(--line)!important}
+.ptable tbody tr:last-child td{border-bottom:0!important}
+.ptable td.pclient,.ptable tr:nth-child(even) td.pclient{border-left:0!important;border-right:0!important;position:relative}
+.ptable tr.p-some td.pclient,.ptable tr.p-done td.pclient,.ptable tr.p-none td.pclient{box-shadow:inset 4px 0 0 #c9d4d8}
+.ptable tr.p-some td.pclient{box-shadow:inset 4px 0 0 var(--e-orange,#E87722)}
+.ptable tr.p-done td.pclient{box-shadow:inset 4px 0 0 #2e8540}
+.pcname{font:600 14px var(--display);color:var(--ink)}
+.rowmenu{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 15px/1 var(--ui);cursor:pointer;opacity:0;transition:opacity .15s,background .15s}
+.ptable tr:hover .rowmenu,.rowmenu:focus{opacity:1}
+.rowmenu:hover{background:#fff;border-color:var(--line);color:var(--ink)}
+.rmpop{position:absolute;z-index:40;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -18px rgba(0,40,46,.35);padding:6px;display:flex;flex-direction:column;min-width:210px}
+.rmpop button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;font:500 13px var(--ui);color:var(--ink);cursor:pointer}
+.rmpop button:hover{background:var(--plate)}
+.rmpop button.danger{color:#b42323}
+.cellfaces{margin-top:6px;gap:3px;opacity:.55;transition:opacity .15s}
+td:hover>.cellfaces{opacity:1}
+.cellfaces .fbtn .av{width:20px;height:20px;font-size:8.5px}
+.fbtn.cur .av{box-shadow:0 0 0 2px var(--e-teal,#137f88)}
+.pedit{display:flex;flex-direction:column;gap:12px}
+.pedit label{display:flex;flex-direction:column;gap:6px;font:600 12.5px var(--ui);color:var(--ink)}
+.pe-in{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:500 14px var(--ui)}
+.pe-acts{display:flex;justify-content:flex-end}
 /* ---- task pool by client ---- */
 .steps.bycl{display:grid;grid-auto-flow:column;gap:14px;overflow-x:auto;padding-bottom:14px;scroll-snap-type:x proximity}
 .clcol{background:rgba(255,255,255,.82)}
@@ -762,7 +794,7 @@ details.later .pitem{opacity:.6}
   <div class="top-h">
     <div>
       <h2>Content sweep</h2>
-      <p>3–4 clients a month, each taken from content sweep all the way to finished technical SEO. Click a step to send it to someone; it lands on their lane on the team board.</p>
+      <p>3–4 clients a month, each taken from content sweep all the way to finished technical SEO. Click a face under a step to give it to someone: it goes to their Baseboard board and Basecamp.</p>
     </div>
     <form class="pushadd" id="pushAdd">
       <input id="paClient" list="clientList" placeholder="Client" aria-label="Client to add" required>
@@ -1174,7 +1206,7 @@ function renderPush(){
     const body=el("tbody");
     for(const [pid,p] of rows){
       const tr=el("tr");
-      const nameCell=el("td",{class:"pclient"},p.client);
+      const nameCell=el("td",{class:"pclient"},el("span",{class:"pcname",text:p.client}),rowMenu(pid,p,false));
       tr.append(nameCell);
       let nDone=0;
       for(const [k,label,type] of PSTAGES){
@@ -1186,11 +1218,13 @@ function renderPush(){
             el("span",{class:"status","data-s":c.status||"todo",text:SLABEL[c.status]||"To do"}),
             el("span",{class:"who"},t?face(t):null,t?t.name:(c.lane==="backlog"?"Not sent yet":c.status==="done"?"Finished":"—")));
           b.addEventListener("click",()=>openDialog(cid));td.append(b);
+          if(canWrite&&c.status!=="done")td.append(facesRow(t?t.id:null,who=>assignStage(cid,who)));
           if(canWrite){const isD=c.status==="done";const k2=el("button",{class:"mkdone"+(isD?" on":""),type:"button",title:isD?"Reopen this step":"Mark this step done",text:isD?"↺ Reopen":"✓ Mark done"});k2.addEventListener("click",()=>toggleDone(cid,c));td.append(k2);}
         }else{
           const b=el("button",{class:"cell empty-cell",type:"button",text:canWrite?"+ Start":"Not started"});
           if(canWrite)b.addEventListener("click",()=>startStage(p.client,k,label,type));else b.disabled=true;
           td.append(b);
+          if(canWrite)td.append(facesRow(null,who=>startStage(p.client,k,label,type,who)));
         }
         tr.append(td);
       }
@@ -1213,10 +1247,10 @@ function renderPush(){
     hr.append(el("th",{text:"Progress"}));tb.append(el("thead",null,hr));
     const body=el("tbody");
     for(const [pid,p] of done){
-      const x=st(p.client);const sev=x&&x.sev||"G";
-      const tip=x&&x.status?x.status:"Done";
+      const x=st(p.client);const sev=p.sev||(x&&x.sev)||"G";
+      const tip=p.note||(x&&x.status?x.status:"Done");
       const tr=el("tr",{class:"og og-"+sev,title:tip});
-      tr.append(el("td",{class:"pclient"},el("span",{class:"sevdot s"+sev,"aria-label":sev==="G"?"On track":sev==="Y"?"Needs a look":"Slipping"}),p.client));
+      tr.append(el("td",{class:"pclient"},el("span",{class:"sevdot s"+sev,"aria-label":sev==="G"?"On track":sev==="Y"?"Needs a look":"Slipping"}),el("span",{class:"pcname",text:p.client}),rowMenu(pid,p,true)));
       PSTAGES.forEach(([k,label])=>{
         const hit=stageCard(p.client,k);
         const b=el("button",{class:"cell ogcell s"+sev,type:"button",title:tip},el("span",{class:"status",text:sev==="G"?"Done":sev==="Y"?"Check":"Redo"}));
@@ -1238,10 +1272,71 @@ function pie(n,total,sev){
   p.append(el("span",{text:n+"/"+total}));
   return p;
 }
-async function startStage(client,stage,label,type){
-  const id=await newCard({title:client+": "+label.toLowerCase().replace(/^ai/,"AI"),type,lane:"backlog",clients:[client],status:"todo",priority:"med",detail:"",link:"",due:"",
-    group:"Content sweep",pushClient:client,pushStage:stage,source:"Content sweep"});
-  if(id)setTimeout(()=>openDialog(id),150);
+async function startStage(client,stage,label,type,who){
+  const base={title:client+": "+label.toLowerCase().replace(/^ai/,"AI"),type,lane:who||"backlog",clients:[client],status:"todo",priority:"med",detail:"",link:"",due:"",
+    group:"Content sweep",pushClient:client,pushStage:stage,source:"Content sweep",movedAt:new Date().toISOString()};
+  base.detail=pointedNote(base,client);const kw=kwFor(base,client);if(kw.length)base.keywords=kw;
+  const id=await newCard(base);
+  if(id&&who)toast(label+" for "+client+" given to "+who+".");
+  else if(id)setTimeout(()=>openDialog(id),150);
+}
+/* a step's card goes to someone: lane, a fresh "assigned" time (so it goes to Basecamp), keywords and notes filled in */
+async function assignStage(id,who){
+  const c=cards.get(id);if(!c||!canWrite)return;
+  const client=(c.clients||[])[0]||c.pushClient||"";
+  const patch={lane:who,status:c.status==="done"?"todo":(c.status||"todo"),order:Date.now()/1e6,movedAt:new Date().toISOString()};
+  if(!c.detail&&client)patch.detail=pointedNote(c,client);
+  if(!(c.keywords&&c.keywords.length)){const kw=kwFor(c,client);if(kw.length)patch.keywords=kw;}
+  if(await write(id,patch))toast("Given to "+who+".");
+}
+/* the team's faces under a step: click one to give it to them (the current person is ringed) */
+function facesRow(current,go){
+  const fr=el("div",{class:"faces cellfaces",role:"group","aria-label":"Give to"});
+  TEAM.forEach(tm=>{const b=el("button",{class:"fbtn"+(tm.id===current?" cur":""),type:"button",title:(tm.id===current?"With ":"Give to ")+(tm.full||tm.name)},face(tm));
+    b.addEventListener("click",e=>{e.stopPropagation();if(tm.id!==current)go(tm.id);});fr.append(b);});
+  return fr;
+}
+/* the ⋯ menu on a client's row: edit, move between in progress and Ongoing, or delete */
+function rowMenu(pid,p,ongoing){
+  if(!canWrite)return null;
+  const b=el("button",{class:"rowmenu",type:"button",title:"Edit, move or delete "+p.client,"aria-label":"Options for "+p.client,text:"⋯"});
+  b.addEventListener("click",e=>{
+    e.stopPropagation();
+    const old=document.querySelector(".rmpop");if(old){old.remove();if(old.dataset.pid===pid)return;}
+    const m=el("div",{class:"rmpop","data-pid":pid});
+    const item=(t,fn,cls)=>{const x=el("button",{type:"button",class:cls||"",text:t});x.addEventListener("click",ev=>{ev.stopPropagation();m.remove();fn();});m.append(x);};
+    item("Edit",()=>editPush(pid,p,ongoing));
+    if(ongoing)item("Move back to in progress",()=>movePush(pid,p,false));else item("Move to Ongoing",()=>markComplete(pid,p));
+    item("Delete from Content sweep",()=>removePush(pid,p),"danger");
+    const r=b.getBoundingClientRect();m.style.top=(r.bottom+window.scrollY+6)+"px";m.style.left=(r.left+window.scrollX)+"px";
+    document.body.append(m);
+    setTimeout(()=>document.addEventListener("click",function off(){m.remove();document.removeEventListener("click",off);},{once:true}),0);
+  });
+  return b;
+}
+async function movePush(pid,p,toOngoing){
+  try{await db.doc("push/"+pid).update(toOngoing?{complete:true,completed:new Date().toLocaleDateString("en-CA",{month:"long",year:"numeric"})}:{complete:false});toast(p.client+(toOngoing?" moved to Ongoing":" is back in progress"));}catch(e){handleWriteError(e);}
+}
+/* edit a client's row: its name, and for Ongoing how it's doing (overrides the fleet summary) with a note */
+function editPush(pid,p,ongoing){
+  const sc=$("#colScrim");
+  $("#colH").textContent="Edit "+p.client;$("#colSub").textContent=ongoing?"Change how this client is doing; it overrides what the fleet summary says until you set it back to automatic.":"Rename this client's row.";
+  const name=el("input",{class:"pe-in",value:p.client,"aria-label":"Client name"});
+  const box=el("div",{class:"pedit"},el("label",null,"Client",name));
+  let sev=null,note=null;
+  if(ongoing){
+    sev=el("select",{class:"pe-in"},...[["","Automatic (from the fleet summary)"],["G","On track (green)"],["Y","Needs a look (yellow)"],["R","Slipping (red)"]].map(([v,l])=>el("option",{value:v,text:l,selected:(p.sev||"")===v?"selected":null})));
+    note=el("textarea",{class:"pe-in",rows:"3",placeholder:"What's going on (shows when you hover the row)"});note.value=p.note||"";
+    box.append(el("label",null,"How it's doing",sev),el("label",null,"Note",note));
+  }
+  const save=el("button",{class:"btn primary",type:"button",text:"Save"});
+  box.append(el("div",{class:"pe-acts"},save));
+  $("#colBody").replaceChildren(box);$("#colNote").textContent="";sc.classList.add("show");name.focus();
+  save.addEventListener("click",async()=>{
+    const patch={};const nm=name.value.trim();if(nm&&nm!==p.client)patch.client=nm;
+    if(sev){patch.sev=sev.value||null;patch.note=note.value.trim()||null;}
+    try{if(Object.keys(patch).length)await db.doc("push/"+pid).update(patch);sc.classList.remove("show");toast("Saved");}catch(e){handleWriteError(e);}
+  });
 }
 async function removePush(pid,p){
   if(!(await ask("Remove "+p.client+" from Content sweep?","Its step cards stay on the board; only its Content sweep row goes.")))return;
@@ -1958,7 +2053,7 @@ function bcWants(c){
   const P=cfg.people||{};if(!(P[c.lane]&&P[c.lane].id)||c.status==="done")return false;
   const bc=c.bc||{};if(bc.id||bc.gone)return false;
   const moved=Date.parse(c.movedAt||c.createdAt||"")||0;
-  return !!bc.force||!cfg.since||!moved||moved>=cfg.since;
+  return !!bc.force||!cfg.since||(!!moved&&moved>=cfg.since);
 }
 function bcBadge(id,c){
   const cfg=bcCfg();const bc=c.bc||{};

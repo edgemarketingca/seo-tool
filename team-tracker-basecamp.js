@@ -96,7 +96,7 @@ function need(c){
   if (!bc.id){
     if (bc.gone) return null;
     const moved = Date.parse(c.movedAt || c.createdAt || '') || 0;
-    if (!bc.force && cfg.since && moved && moved < cfg.since) return null;   /* assigned before this was switched on: only on request */
+    if (!bc.force && cfg.since && (!moved || moved < cfg.since)) return null;   /* assigned before this was switched on (or when, unknown): only on request */
     return 'create';
   }
   if (bc.person !== person && !bc.gone) return 'reassign';
@@ -144,12 +144,20 @@ async function lock(ref, action){
 }
 const ENV = new Set(['no-oversee', 'no-account', 'signin', 'timeout', 'reload', 'closed']);
 const listFor = new Map();
+/* the client's SEO list: picked in settings, else the project's "SEO" list, made there if it has none (Baseboard 2.34+) */
 async function seoList(pr){
   if (pr.list) return pr.list;
   if (!listFor.has(pr.id)){
-    const lists = await call('lists', {projectId: pr.id});
-    const l = lists.find(x => /\bseo\b/i.test(x.name)) || (lists.length === 1 ? lists[0] : null);
-    listFor.set(pr.id, l ? l.id : '');
+    let id = '';
+    try{ id = (await call('seoList', {projectId: pr.id}, 60000)).id || ''; }
+    catch(e){
+      if (ENV.has(e.code) && e.code !== 'timeout') throw e;
+      /* an older Baseboard can't make lists: use an existing one */
+      const lists = await call('lists', {projectId: pr.id});
+      const l = lists.find(x => /\bseo\b/i.test(x.name)) || (lists.length === 1 ? lists[0] : null);
+      id = l ? l.id : '';
+    }
+    listFor.set(pr.id, id);
   }
   return listFor.get(pr.id);
 }
@@ -171,7 +179,7 @@ async function doCard(id, action){
       const plan = [];
       for (const {client, pr} of pf.list){
         const list = await seoList(pr);
-        if (!list) return void await hold('blocked', 'No SEO to-do list in ' + (pr.name || 'the project for ' + client) + ': pick one in Basecamp settings.');
+        if (!list) return void await hold('blocked', 'No SEO to-do list in ' + (pr.name || 'the project for ' + client) + ': update Baseboard to 2.34 to make one, or pick a list in Basecamp settings.');
         plan.push({client, pr, list});
       }
       const items = [];

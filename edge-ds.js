@@ -615,11 +615,117 @@ const curMod = () => { try{ return (window.EDGE && EDGE.current && EDGE.current(
 const fmtDate = ms => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) + ', ' + d.toLocaleTimeString('en-CA', {hour: 'numeric', minute: '2-digit'}); };
 const lastScan = c => { let m = 0; (c.keywords || []).forEach(k => (k.locations || []).forEach(l => { const t = l.checkedAt ? new Date(l.checkedAt).getTime() : 0; if (t > m) m = t; })); return m; };
 const folderOf = c => (state.seoFolders || []).find(f => f && f.id === c.folderId) || null;
+/* ==========================================================================
+   SEO clients · drag a client onto a folder
+   Pick a card up (it lifts and follows the pointer), the folder chips light up,
+   drop it on one and it shrinks into that folder, the count bumps, and it's
+   saved. "Edit list" lets several be picked and moved in one go. Dropping on
+   "All clients" takes a client out of its folder; "+ Folder" starts a new one.
+   ========================================================================== */
+const FolderDrag = {
+  justDropped: false,
+  attach(g, home){
+    g.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('a,button,input')) return;
+      const cd = e.target.closest('.eds-scard'); if (!cd || !g.contains(cd)) return;
+      const sx = e.clientX, sy = e.clientY, r0 = cd.getBoundingClientRect();
+      const ids = home.editing && home.picked.has(cd.dataset.id) ? [...home.picked] : [cd.dataset.id];
+      let ghost = null, over = null, lastX = sx;
+      const zones = () => [...g.querySelectorAll('.eds-chips [data-f], .eds-chips [data-newf]')];
+      const start = () => {
+        ghost = cd.cloneNode(true); ghost.classList.add('eds-ghost'); ghost.removeAttribute('style');
+        ghost.style.width = r0.width + 'px'; ghost.style.left = r0.left + 'px'; ghost.style.top = r0.top + 'px';
+        if (ids.length > 1) ghost.insertAdjacentHTML('beforeend', '<span class="eds-gcount">' + ids.length + '</span>');
+        document.body.appendChild(ghost);
+        ids.forEach(id => { const el = g.querySelector('.eds-scard[data-id="' + CSS.escape(id) + '"]'); if (el) el.classList.add('eds-lifted'); });
+        g.classList.add('eds-dragging');
+        zones().forEach(z => z.classList.add('eds-zone'));
+        this.active = true;
+      };
+      const move = ev => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (!ghost){ if (Math.hypot(dx, dy) < 7) return; start(); }
+        ev.preventDefault();
+        const tilt = Math.max(-8, Math.min(8, (ev.clientX - lastX) * 0.6)); lastX = ev.clientX;
+        /* small, just below and right of the pointer, so the folder under it stays in view */
+        ghost.style.transform = 'translate(' + (ev.clientX - r0.left + 14) + 'px,' + (ev.clientY - r0.top + 14) + 'px) rotate(' + tilt + 'deg) scale(.5)';
+        ghost.style.visibility = 'hidden';
+        const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+        ghost.style.visibility = '';
+        const z = hit && hit.closest && hit.closest('#edsSeoHome .eds-chips [data-f], #edsSeoHome .eds-chips [data-newf]');
+        if (z !== over){ if (over) over.classList.remove('eds-over'); over = z; if (over) over.classList.add('eds-over'); }
+      };
+      const end = ev => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+        if (!ghost) return;
+        this.active = false;
+        this.justDropped = true; setTimeout(() => { this.justDropped = false; }, 60);
+        g.classList.remove('eds-dragging');
+        if (this.pending){ this.pending = false; if (!over) setTimeout(() => home.paintGrid(true, true), 400); }
+        zones().forEach(z => z.classList.remove('eds-zone', 'eds-over'));
+        const lifted = [...document.querySelectorAll('#edsSeoHome .eds-lifted')];
+        if (!over || ev.type === 'pointercancel'){
+          /* not on a folder: it glides back */
+          ghost.style.transition = 'transform .35s cubic-bezier(.2,.8,.2,1),opacity .35s';
+          ghost.style.transform = 'translate(0,0) scale(1)';
+          setTimeout(() => { ghost.remove(); lifted.forEach(x => x.classList.remove('eds-lifted')); }, 360);
+          return;
+        }
+        const z = over, zr = z.getBoundingClientRect();
+        const tx = zr.left + zr.width / 2 - r0.left, ty = zr.top + zr.height / 2 - r0.top;
+        ghost.style.transition = 'transform .42s cubic-bezier(.5,0,.75,0),opacity .42s ease-in';
+        ghost.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(.08)'; ghost.style.opacity = '0';
+        setTimeout(() => ghost.remove(), 440);
+        setTimeout(() => {
+          z.classList.add('eds-gulp'); setTimeout(() => z.classList.remove('eds-gulp'), 600);
+          if (z.hasAttribute('data-newf')){ lifted.forEach(x => x.classList.remove('eds-lifted')); this.newFolder(home, ids); return; }
+          this.moveTo(home, ids, z.dataset.f, lifted);
+        }, RM() ? 0 : 380);
+      };
+      /* on the window, so a repaint of the grid mid-drag (a teammate's change coming in) can't drop the drag */
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    });
+  },
+  folderFor(k){
+    if (k === 'active') return {id: null, name: 'All clients'};
+    if (k === 'inactive'){
+      let f = (state.seoFolders || []).find(x => x && /inactive|archiv/i.test(x.name));
+      if (!f){ f = {id: (typeof uid === 'function' ? uid() : 'f' + Date.now().toString(36)), name: 'Inactive', collapsed: true}; state.seoFolders = (state.seoFolders || []).concat([f]); }
+      return f;
+    }
+    return (state.seoFolders || []).find(x => x && x.id === k) || null;
+  },
+  moveTo(home, ids, k, lifted){
+    const f = this.folderFor(k); if (!f){ (lifted || []).forEach(x => x.classList.remove('eds-lifted')); return; }
+    const moved = (state.seoClients || []).filter(c => c && ids.includes(c.id) && (c.folderId || null) !== f.id);
+    moved.forEach(c => { if (f.id) c.folderId = f.id; else delete c.folderId; });
+    (lifted || []).forEach(x => x.classList.remove('eds-lifted'));
+    if (moved.length){
+      try{ save(); }catch(e){}
+      try{ if (typeof renderSeoTree === 'function') renderSeoTree(); }catch(e){}
+      toastMsg(moved.length === 1 ? moved[0].name + (f.id ? ' is now in ' + f.name : ' is out of its folder') : moved.length + ' clients moved ' + (f.id ? 'to ' + f.name : 'out of their folders'), 'check');
+    }
+    home.picked.clear();
+    home.paintGrid(true, true);
+  },
+  async newFolder(home, ids){
+    let name = '';
+    try{ name = typeof ask === 'function' ? await ask('New folder', ids.length ? 'Name the folder for ' + (ids.length === 1 ? ((state.seoClients || []).find(c => c.id === ids[0]) || {}).name || 'this client' : ids.length + ' clients') + ':' : 'What should this folder be called?', 'Folder name') : prompt('Folder name'); }catch(e){}
+    name = String(name || '').trim(); if (!name) return;
+    const f = {id: (typeof uid === 'function' ? uid() : 'f' + Date.now().toString(36)), name, collapsed: false};
+    state.seoFolders = (state.seoFolders || []).concat([f]);
+    if (ids.length) return this.moveTo(home, ids, f.id, []);
+    try{ save(); }catch(e){}
+    try{ if (typeof renderSeoTree === 'function') renderSeoTree(); }catch(e){}
+    toastMsg('Folder ' + name + ' added', 'check');
+    home.paintGrid(true, true);
+  }
+};
 
 const SeoHome = {
   openId: (() => { try{ return sessionStorage.getItem('edsSeoOpen') || ''; }catch(e){ return ''; } })(),
   tab: (() => { try{ return sessionStorage.getItem('edsSeoTab') || 'dash'; }catch(e){ return 'dash'; } })(),
-  q: '', folder: 'active', sig: '', aiLoaded: '',
+  q: '', folder: 'active', sig: '', aiLoaded: '', editing: false, picked: new Set(),
   client(){ return (state.seoClients || []).find(c => c && c.id === this.openId) || null; },
   save(){ try{ sessionStorage.setItem('edsSeoOpen', this.openId || ''); sessionStorage.setItem('edsSeoTab', this.tab); }catch(e){} },
   on(){ return secNow() === 'seo' && curMod() === 'seo' && !onHub(); },
@@ -727,10 +833,16 @@ const SeoHome = {
       if (g) g.remove();
       g = document.createElement('section'); g.id = 'edsSeoHome'; g.className = 'eds-uhome';
       panels.insertBefore(g, panels.firstChild);
+      FolderDrag.attach(g, this);
       g.addEventListener('input', e => { if (e.target.matches('[data-q]')){ this.q = e.target.value; this.paintGrid(true, true); } });
       g.addEventListener('click', e => {
         const t = e.target;
+        if (FolderDrag.justDropped) return;
         if (t.closest('[data-new]')) return Setup.open({pillars: ['seo']});
+        if (t.closest('[data-newf]')) return FolderDrag.newFolder(this, []);
+        if (t.closest('[data-editl]')){ this.editing = !this.editing; if (!this.editing) this.picked.clear(); this.paintGrid(true, true); return; }
+        if (t.closest('[data-unpick]')){ this.picked.clear(); this.paintGrid(true, true); return; }
+        if (this.editing){ const pc = t.closest('.eds-scard'); if (pc){ const id = pc.dataset.id; if (this.picked.has(id)) this.picked.delete(id); else this.picked.add(id); pc.classList.toggle('picked', this.picked.has(id)); const h = g.querySelector('.eds-edithint'); if (h) h.innerHTML = 'Click clients to pick them, then drag onto a folder above. ' + (this.picked.size ? '<b>' + this.picked.size + ' picked</b> · <button type="button" class="eds-lnk" data-unpick>clear</button>' : ''); this.sig = ''; return; } }
         const f = t.closest('[data-f]'); if (f){ this.folder = f.dataset.f; this.paintGrid(true, true); return; }
         if (t.closest('[data-more]')) return this.more(t.closest('[data-more]'));
         const cd = t.closest('.eds-scard'); if (cd){ const c = (state.seoClients || []).find(x => x.id === cd.dataset.id); if (c) this.open(c, 'dash'); }
@@ -749,6 +861,7 @@ const SeoHome = {
     setTimeout(() => document.addEventListener('mousedown', function away(e){ if (!m.contains(e.target)){ m.remove(); document.removeEventListener('mousedown', away); } }), 0);
   },
   paintGrid(force, keepTop){
+    if (FolderDrag.active){ FolderDrag.pending = true; return; }   /* not mid-drag: it repaints once the card lands */
     const g = this.mountGrid(); if (!g) return;
     const all = (state.seoClients || []).filter(Boolean);
     const folders = (state.seoFolders || []).filter(Boolean);
@@ -758,7 +871,7 @@ const SeoHome = {
     if (this.folder !== 'active' && this.folder !== 'inactive') list = list.filter(c => c.folderId === this.folder);
     if (q) list = list.filter(c => [c.name, c.website, c.projectLead].some(v => String(v || '').toLowerCase().indexOf(q) > -1));
     list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-    const sig = this.folder + '|' + q + '|' + list.map(c => c.id + c.name + c.logoUrl + (c.keywords || []).length + lastScan(c) + c.status + c.folderId).join(',') + folders.length;
+    const sig = this.folder + '|' + q + '|' + (this.editing ? 'E' + [...this.picked].join() : '') + '|' + list.map(c => c.id + c.name + c.logoUrl + (c.keywords || []).length + lastScan(c) + c.status + c.folderId).join(',') + folders.length;
     if (!force && sig === this.sig) return;
     this.sig = sig;
     let tot = 0, p1 = 0, locs = 0;
@@ -769,7 +882,7 @@ const SeoHome = {
       const u = usage(c), ls = lastScan(c), src = logoOf(c), st = String(c.status || 'Active');
       const pct = u.locs ? Math.round(u.top10 / u.locs * 100) : 0;
       const dot = (k, on, l) => '<span class="eds-mini ' + k + (on ? '' : ' off') + '" title="' + esc(l + (on ? '' : ': off')) + '">' + ic(k === 'gbp' ? 'gbp' : k) + '</span>';
-      return '<article class="eds-scard" data-id="' + esc(c.id) + '" style="animation-delay:' + Math.min(i * 30, 360) + 'ms">' +
+      return '<article class="eds-scard' + (this.picked.has(c.id) ? ' picked' : '') + '" data-id="' + esc(c.id) + '" style="animation-delay:' + Math.min(i * 30, 360) + 'ms">' + (this.editing ? '<span class="eds-pk" aria-hidden="true"></span>' : '') +
         '<div class="eds-sc-top"><span class="eds-lg">' + (src ? '<img alt="" src="' + esc(src) + '" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'b\'),{textContent:\'' + esc(initials(c.name)) + '\'}))">' : '<b>' + esc(initials(c.name)) + '</b>') + '</span>' +
         '<div class="eds-sc-n"><h3>' + esc(c.name || 'Untitled') + '</h3><small>' + esc(normDomain(c.website) || 'No website yet') + (c.projectLead ? ' · ' + esc(c.projectLead) : '') + '</small></div>' +
         '<span class="eds-tag st' + (/pause|onboard|inactive/i.test(st) ? ' warn' : '') + '"><i></i>' + esc(st) + '</span></div>' +
@@ -782,8 +895,10 @@ const SeoHome = {
         '<div class="eds-ufig"><div><b>' + all.filter(c => !inactive(c)).length + '</b><small>clients</small></div><div><b>' + tot + '</b><small>keywords</small></div><div><b>' + p1 + '<span>/' + locs + '</span></b><small>on page one</small></div></div></div>' +
       '<div class="eds-bar"><label class="eds-search">' + ic('search') + '<input type="search" data-q placeholder="Find a client, website or project lead" value="' + esc(this.q) + '" autocomplete="off"></label>' +
         '<button type="button" class="eds-btn" data-more>More<svg class="eds-i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button type="button" class="eds-btn pri" data-new>' + ic('plus') + 'New client</button></div>' +
-      '<div class="eds-chips">' + fchips + '</div>' +
-      '<div class="eds-sgrid">' + list.map(card).join('') + (this.folder === 'active' && !q ? '<button type="button" class="eds-add" data-new><span class="pl">' + ic('plus') + '</span>New client<small style="font-weight:500;color:var(--soft)">Keywords, Business Profile, connections</small></button>' : '') + (!list.length ? '<div class="eds-empty">No clients here.</div>' : '') + '</div>';
+      '<div class="eds-chips">' + fchips + '<button type="button" class="eds-newf" data-newf title="New folder (or drop a client here to start one)">' + ic('plus') + 'Folder</button>' +
+        '<span class="eds-chips-sp"></span><button type="button" class="eds-editl' + (this.editing ? ' on' : '') + '" data-editl title="Pick several clients, then drag them onto a folder">' + (this.editing ? 'Done' : 'Edit list') + '</button></div>' +
+      (this.editing ? '<div class="eds-edithint">Click clients to pick them, then drag onto a folder above. ' + (this.picked.size ? '<b>' + this.picked.size + ' picked</b> · <button type="button" class="eds-lnk" data-unpick>clear</button>' : '') + '</div>' : '<div class="eds-edithint quiet">Tip: drag a client onto a folder to file it.</div>') +
+      '<div class="eds-sgrid' + (this.editing ? ' editing' : '') + '">' + list.map(card).join('') + (this.folder === 'active' && !q ? '<button type="button" class="eds-add" data-new><span class="pl">' + ic('plus') + '</span>New client<small style="font-weight:500;color:var(--soft)">Keywords, Business Profile, connections</small></button>' : '') + (!list.length ? '<div class="eds-empty">No clients here.</div>' : '') + '</div>';
     if (top){ const i = g.querySelector('[data-q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
 };
