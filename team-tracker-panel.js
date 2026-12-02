@@ -38,7 +38,15 @@ window.EDGE_TRACKER_HOST = {
   /* Basecamp, through the Baseboard extension (team-tracker-basecamp.js) */
   basecamp: (action, args) => window.EdgeOversee ? EdgeOversee.call(action, JSON.parse(JSON.stringify(args || {}))) : Promise.reject(new Error('Basecamp link not loaded')),
   oversee: f => window.EdgeOversee ? EdgeOversee.subscribe(f) : () => {},
-  overseeRetry: () => window.EdgeOversee && EdgeOversee.retry()
+  overseeRetry: () => window.EdgeOversee && EdgeOversee.retry(),
+  /* the keywords the SEO tool tracks for a client (for content sweep cards) */
+  keywords: name => {
+    const n = String(name || '').trim().toLowerCase(); if (!n) return [];
+    const cl = (state.seoClients || []).filter(c => c && c.name && !c.archived);
+    const c = cl.find(x => String(x.name).toLowerCase() === n) || cl.find(x => { const a = String(x.name).toLowerCase(); return a.indexOf(n) === 0 || n.indexOf(a) === 0; });
+    return c ? (c.keywords || []).map(k => String(k.text || '').trim()).filter(Boolean).slice(0, 60) : [];
+  },
+  setHours: (projectId, h) => window.EdgeOversee ? EdgeOversee.setHours(String(projectId), Number(h) || 0) : Promise.reject(new Error('Baseboard isn’t in this browser'))
 };
 
 /* Live sync with the Deep SEO Audit folder keeps running while anyone has the tool open, even with the
@@ -94,7 +102,7 @@ function open(){
   if (!frame){
     frame = document.createElement('iframe');
     frame.title = 'SEO team tracker';
-    frame.src = 'team-tracker.html?v=6';
+    frame.src = 'team-tracker.html?v=7';
     frame.addEventListener('load', () => {
       const l = $('trkLoad'); if (l) l.classList.add('gone');
       /* Escape inside the tracker closes the panel too, unless one of its own dialogs is open. */

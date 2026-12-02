@@ -143,6 +143,8 @@ main[hidden]{display:none}
 .lanes{flex:1;display:grid;grid-template-columns:repeat(6,minmax(190px,1fr)) minmax(160px,.7fr);gap:12px;overflow-x:auto;min-height:0;align-items:stretch;padding-bottom:4px}
 .lane{background:rgba(255,255,255,.55);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;max-height:calc(100vh - 300px)}
 .lane-h{display:flex;align-items:center;gap:10px;padding:12px 12px 8px}
+.av.ph{position:relative;overflow:hidden}
+.av.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 .av{width:34px;height:34px;border-radius:50%;background:var(--edge-green);color:var(--white);display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:13px;flex:none}
 .lane.done .av{background:var(--edge-grey)}
 .lane-h h3{font-family:var(--display);font-size:15px;margin:0}
@@ -639,6 +641,60 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 .colpick button:hover{border-color:var(--e-orange);background:#fffaf4}
 .colpick .after{color:var(--mute);font-size:12.5px;min-width:44px}
 .bcok{font:600 12.5px var(--ui);color:#1d6b4a}
+
+.pietd{text-align:center}
+.pie{width:44px;height:44px;border-radius:50%;display:inline-grid;place-items:center;position:relative;transition:background .4s}
+.pie::before{content:"";position:absolute;inset:6px;background:#fff;border-radius:50%}
+.pie span{position:relative;font:700 11px var(--ui);color:var(--ink)}
+.cohort.ongoing h3 span{font-weight:500}
+.sevdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.sevdot.sG{background:#2e8540}.sevdot.sY{background:#e0a100}.sevdot.sR{background:#d64545}
+.ogcell{width:100%;border-radius:10px;border:1px solid transparent;padding:8px 6px;font:600 12px var(--ui);cursor:pointer}
+.ogcell.sG{background:#e3f4ea;color:#1d6b4a;border-color:#cde9db}
+.ogcell.sY{background:#fff3d6;color:#8a5b00;border-color:#f5e0a8}
+.ogcell.sR{background:#fde4e4;color:#a12626;border-color:#f3c4c5}
+.ogcell:disabled{cursor:default}
+/* ---- task pool by client ---- */
+.steps.bycl{display:grid;grid-auto-flow:column;gap:14px;overflow-x:auto;padding-bottom:14px;scroll-snap-type:x proximity}
+.clcol{background:rgba(255,255,255,.82)}
+.clcol.red{box-shadow:inset 0 3px 0 #d64545}
+.clhead{display:flex;gap:12px;align-items:flex-start;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.clrank{width:28px;height:28px;border-radius:9px;background:var(--plate,#eef3f4);color:var(--ink);display:grid;place-items:center;font:700 13px var(--display);flex:none}
+.clcol.red .clrank{background:#fde4e4;color:#a12626}
+.clname{min-width:0;flex:1}
+.clname h3{margin:0;font:600 16px var(--display);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clmeta{display:flex;gap:8px;align-items:center;margin-top:4px;font:500 12px var(--ui);color:var(--mute);flex-wrap:wrap}
+.light{padding:1px 8px;border-radius:999px;font-weight:700;font-size:11px}
+.light.LR{background:#fde4e4;color:#a12626}.light.LY{background:#fff3d6;color:#8a5b00}.light.LG{background:#e3f4ea;color:#1d6b4a}
+.clmeta .audit{color:var(--e-teal);text-decoration:none}
+.clhours{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);font:500 12px var(--ui);color:var(--ink)}
+.clhours .muted{color:var(--mute)}
+.clhours .hbar{flex:1;height:6px;border-radius:99px;background:#e7edee;overflow:hidden;min-width:40px}
+.clhours .hbar i{display:block;height:100%;background:linear-gradient(90deg,#1b949a,#0a4552);border-radius:99px}
+.hset{border:1px solid var(--line);background:#fff;border-radius:8px;padding:2px 8px;font:600 11.5px var(--ui);cursor:pointer;color:var(--ink);margin-left:auto}
+.hset:hover{border-color:var(--e-orange)}
+.hin{width:64px;height:26px;border:1px solid var(--line);border-radius:8px;padding:0 6px;font:500 12.5px var(--ui)}
+.group-h.fix span{color:#a12626}
+.pitem{cursor:pointer}
+.pitem .row1{flex-wrap:wrap}
+.pchip{font:700 10.5px var(--ui);padding:1px 7px;border-radius:999px;letter-spacing:.02em}
+.pchip.pH{background:#fde4e4;color:#a12626}.pchip.pM{background:#fff3d6;color:#8a5b00}.pchip.pL{background:#eef3f4;color:#55656d}
+.pitem .hrs{margin-left:auto;font:600 11px var(--ui);color:var(--mute)}
+.pitem .spec{font:500 12px var(--ui);color:#3d4b52;margin-top:4px}
+.pitem .pg{font:500 11.5px var(--ui);color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem.held{opacity:.85}
+.faces{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.fbtn{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;transition:transform .15s}
+.fbtn .av{width:24px;height:24px;font-size:9.5px;box-shadow:0 0 0 2px #fff}
+.fbtn:hover{transform:translateY(-2px) scale(1.08)}
+.fbtn:hover .av{box-shadow:0 0 0 2px var(--e-orange)}
+details.later{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+details.later summary{cursor:pointer;font:600 12px var(--ui);color:var(--mute);list-style:none}
+details.later summary::-webkit-details-marker{display:none}
+details.later summary::before{content:"▸ "}details.later[open] summary::before{content:"▾ "}
+details.later .pitem{opacity:.6}
+.gone{display:none!important}
+.kwhint{font:500 11.5px var(--ui);color:var(--mute);margin-left:6px}
 .pdocs{display:flex;gap:10px;margin-top:6px;font:500 12px var(--ui)}
 .pdocs a{color:var(--e-teal);text-decoration:none}
 .pdocs a:hover{text-decoration:underline}
@@ -655,7 +711,6 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
   <nav class="views" aria-label="Pages">
     <a href="#top-tasks" id="navTop" class="view on">Task pool <span class="cnt" id="topCount"></span></a>
     <a href="#sweep-push" id="navPush" class="view">Content sweep</a>
-    <a href="#board" id="navBoard" class="view">Team board</a>
   </nav>
   <button class="btn" id="refreshBtn" type="button" title="Save anything you've typed but not saved yet, then reload the board">↻ Refresh</button>
 </header>
@@ -672,14 +727,14 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 </div>
 <div class="syncline" id="syncLine" hidden><span class="sl-dot"></span><span id="syncText"></span><button class="btn sl-btn" type="button" id="syncNow">Sync now</button></div>
 
-<div class="syncline bcline" id="bcLine" hidden><span class="sl-dot"></span><span id="bcText"></span><button class="btn sl-btn" type="button" id="bcRetry" hidden>Try again</button><button class="btn sl-btn" type="button" id="bcOpen">Basecamp settings</button></div>
+<div class="syncline bcline" id="bcLine" hidden><span class="sl-dot"></span><span id="bcText"></span><button class="btn sl-btn" type="button" id="bcRetry" hidden>Try again</button><button class="btn sl-btn" type="button" id="bcIssues" hidden>See them</button><button class="btn sl-btn" type="button" id="bcOpen">Basecamp settings</button></div>
 <div class="banner" id="banner" role="status"></div>
 <section class="importer" id="importer" hidden>
   <div><b>Bring over the old tracker</b><p>This tracker is empty in the SEO tool. Pick <code>seo-team-tracker-data.json</code> (the export of the Claude tracker) to move its tasks, content sweep and settings over in one go.</p></div>
   <label class="btn primary">Choose the file<input type="file" id="importFile" accept="application/json,.json" hidden></label>
 </section>
 
-<section class="meeting show" id="meeting" aria-label="Add a task">
+<section class="meeting show" id="meeting" aria-label="Add a task" hidden>
   <h2>Add a task</h2>
   <form id="quick">
     <select id="qType" aria-label="Card type"></select>
@@ -695,11 +750,11 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
   <input id="fSearch" type="search" placeholder="Search tasks, clients, notes" aria-label="Search">
   <select id="fClient" aria-label="Filter by client"><option value="">All clients</option></select>
   <select id="fType" aria-label="Filter by type"><option value="">All work types</option></select>
-  <label><input type="checkbox" id="fDone"> Show done in lanes</label>
+  <label hidden><input type="checkbox" id="fDone"> Show done in lanes</label>
   <span class="note" id="who"></span>
 </div>
 
-<main id="viewBoard">
+<main id="viewBoard" hidden data-gone="1">
   <a class="pushstrip" id="pushStrip" href="#sweep-push" hidden></a>
   <section class="lanes" id="lanes" aria-label="Team members"></section>
 </main>
@@ -720,10 +775,9 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 <main id="viewTop" hidden>
   <div class="top-h">
     <div>
-      <h2>This month's top tasks</h2>
-      <p>From the fleet summary and the content sweep folder, arranged by the SEO hierarchy. Click a card to send it to someone. Clients whose crawler or tracker data is broken are held in <b>Fix the data first</b> until it's sorted, so they aren't ranked on bad numbers.</p>
+      <h2>This month's tasks, client by client</h2>
+      <p>Most critical clients first, as the fleet summary ranks them. Each client's tasks follow the SEO hierarchy, highest priority first, and only as many as the client's monthly hours cover; the rest wait for next month. Click a face to give a task to someone.</p>
     </div>
-    <ol class="flow" aria-label="SEO work hierarchy"><li>Keywords</li><li>On-page content</li><li>AI summaries</li><li>FAQs</li><li>Schema &amp; tech</li><li>Meta tags</li><li>Citations</li></ol>
   </div>
   <section class="steps" id="steps" aria-label="Top tasks by hierarchy step"></section>
 </main>
@@ -738,13 +792,14 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
       <label class="full">Task<input id="dTitle" required></label>
       <label>Work type<select id="dType"></select></label>
       <label>Assigned to<select id="dLane"></select></label>
-      <div class="cli-field"><span class="cli-lab" id="dCliLab">Clients</span><input id="dClients" type="hidden"><div class="cli-sum"><div class="cli-chips" id="dCliChips"></div><button class="btn" type="button" id="dCliBtn">Edit clients</button></div></div>
+      <div class="cli-field gone" aria-hidden="true"><span class="cli-lab" id="dCliLab">Clients</span><input id="dClients" type="hidden"><div class="cli-sum"><div class="cli-chips" id="dCliChips"></div><button class="btn" type="button" id="dCliBtn">Edit clients</button></div></div>
       <label>Status<select id="dStatus"></select></label>
-      <label>Priority<select id="dPrio"><option value="high">High</option><option value="med">Medium</option><option value="low">Low</option></select></label>
+      <label class="gone">Priority<select id="dPrio"><option value="high">High</option><option value="med">Medium</option><option value="low">Low</option></select></label>
       <label>Due date<input id="dDue" type="date"></label>
-      <label>Link (doc, page or report)<input id="dLink" type="url" placeholder="https://"></label>
-      <label>Basket<select id="dBasket"><option value="">Normal (ranked by step)</option><option value="fix">Fix the data first</option></select></label>
-      <label class="full">Notes<textarea id="dDetail"></textarea></label>
+      <label class="gone">Link (doc, page or report)<input id="dLink" type="url" placeholder="https://"></label>
+      <label class="gone">Basket<select id="dBasket"><option value="">Normal (ranked by step)</option><option value="fix">Fix the data first</option></select></label>
+      <label class="full" id="dKwWrap">Keywords to target <small class="kwhint" id="dKwHint">one per line; filled in from the keywords the SEO tool tracks for this client</small><textarea id="dKw" rows="3"></textarea></label>
+      <label class="full">Notes <small class="kwhint">which pages need work and what to do</small><textarea id="dDetail"></textarea></label>
     </div>
     <div class="foot">
       <button class="btn danger" type="button" id="dDelete">Delete</button>
@@ -796,7 +851,7 @@ button.bcb:hover{border-color:var(--e-orange);color:var(--ink)}
 <script>
 (function(){
 "use strict";
-const TEAM=[
+const TEAM0=[
   {id:"Robert",name:"Robert",ini:"RV"},
   {id:"Kaitlynn",name:"Kaitlynn",ini:"KR"},
   {id:"Tyler",name:"Tyler",ini:"TP"},
@@ -861,7 +916,25 @@ function heldOn(c){if(isFixCard(c)||!stepNo(c)||c.status==="done")return [];cons
 const STATUS=[["todo","To do"],["doing","In progress"],["waiting","Waiting"],["review","In review"],["done","Done"]];
 const SLABEL=Object.fromEntries(STATUS);
 const PRIO={high:"▲ High",med:"Medium",low:"Low"};
-const LANES=[...TEAM.map(t=>t.id),"done"];
+/* The team: Baseboard's team page (faces from Basecamp), copied into the settings by any open SEO tool
+   with Baseboard, so new people appear by themselves. Anyone with cards assigned stays listed. */
+let TEAM=TEAM0.slice(),LANES=[...TEAM.map(t=>t.id),"done"];
+function applyTeam(){
+  const T=settings&&Array.isArray(settings.team)?settings.team:[];
+  let next=T.length?T.map(t=>({id:t.lane,name:t.lane,ini:t.ini||String(t.lane).slice(0,2).toUpperCase(),avatar:t.avatar||"",full:t.name,bcId:t.bcId})):TEAM0.slice();
+  const have=new Set(next.map(t=>t.id));
+  const used=new Set([...cards.values()].map(c=>c.lane).filter(l=>l&&!["backlog","done","archive"].includes(l)));
+  TEAM0.forEach(t=>{if(!have.has(t.id)&&used.has(t.id)){next.push(t);have.add(t.id);}});
+  used.forEach(l=>{if(!have.has(l)){next.push({id:l,name:l,ini:String(l).slice(0,2).toUpperCase()});have.add(l);}});
+  const sig=JSON.stringify(next);if(sig===applyTeam.sig)return false;applyTeam.sig=sig;
+  TEAM=next;LANES=[...TEAM.map(t=>t.id),"done"];fillLanes();return true;
+}
+function face(t,cls){
+  if(!t)return null;
+  const w=el("span",{class:"av"+(cls?" "+cls:""),"aria-hidden":"true",title:t.full||t.name},t.ini||"");
+  if(t.avatar){const im=el("img",{src:t.avatar,alt:"",referrerpolicy:"no-referrer",loading:"lazy"});im.addEventListener("error",()=>im.remove());w.append(im);w.classList.add("ph");}
+  return w;
+}
 
 let db=null,user=null,canWrite=true;
 let cards=new Map();   // id -> data
@@ -872,15 +945,14 @@ const openCards=new Set();
 let assignOpen=null;
 async function assignClient(id,client,who){
   const c=cards.get(id);if(!c||!canWrite)return;assignOpen=null;
-  const line=clientLine(c.detail||"",client);
-  const pg=auditPages(client,c.type);
-  const base=(line?line+"\n\n":"")+(pg.length?"Pages to fix ("+(pagesDoc.month||"latest")+" audit):\n"+pg.map(r=>"- "+r[1]+" — "+r[2]).join("\n")+"\n\n":"")+"Split from: "+c.title;
-  const nid=await create({title:client+": "+c.title,type:c.type,lane:who,clients:[client],status:"todo",priority:c.priority||"med",due:"",link:c.link||"",
+  const base=pointedNote(c,client);
+  const kw=kwFor(c,client);
+  const nid=await create({title:client+": "+stripClient(c.title,client),type:c.type,lane:who,keywords:kw,clients:[client],status:"todo",priority:c.priority||"med",due:"",link:c.link||"",
     detail:base,group:c.group||"",source:cs(c.source||""),pillar:c.pillar||null,splitFrom:id,order:Date.now()/1e6,createdAt:new Date().toISOString(),movedAt:new Date().toISOString()});
   if(!nid)return;
   const rest=(c.clients||[]).filter(x=>x!==client);
   if(rest.length)await write(id,{clients:rest});else await remove(id);
-  toast(client+" sent to "+who+" — it's on the team board now.");
+  toast(client+" given to "+who+".");
   enrichFromAudit(nid,client,c,base);
 }
 let pagesDoc=null;
@@ -1015,7 +1087,7 @@ function cardEl(id,c){
           const li=el("li",null,nm,s?el("span",{class:"lv"+(v!=null&&v<45?" R":""),text:v==null?"n/a":String(Math.round(v))}):null);
           if(isOpen){
             const row=el("div",{class:"asg"});
-            for(const t of TEAM){const b=el("button",{class:"asgbtn",type:"button",title:"Give "+n+" to "+t.name},el("span",{class:"av",text:t.ini,"aria-hidden":"true"}),t.name);b.addEventListener("click",e=>{e.stopPropagation();assignClient(id,n,t.id);});row.append(b);}
+            for(const t of TEAM){const b=el("button",{class:"asgbtn",type:"button",title:"Give "+n+" to "+t.name},face(t),t.name);b.addEventListener("click",e=>{e.stopPropagation();assignClient(id,n,t.id);});row.append(b);}
             row.addEventListener("click",e=>e.stopPropagation());
             li.append(row);
           }
@@ -1089,15 +1161,6 @@ function renderPush(){
   const box=$("#push");box.replaceChildren();
   const list=[...pushes.entries()].sort((a,b)=>(a[1].order||0)-(b[1].order||0));
   const active=list.filter(([,p])=>!p.complete),done=list.filter(([,p])=>p.complete);
-  if(list.length){
-    const totalBar=n=>{const all=new Set();if(settings&&settings.scoreboard)Object.keys(settings.scoreboard).forEach(k=>all.add(k.toLowerCase()));list.forEach(([,p])=>all.add(p.client.toLowerCase()));const t=all.size,pc=Math.round(n/t*100);const f=el("i");f.style.width=pc+"%";return el("div",{class:"sb-total"},el("div",{class:"sb-top"},el("b",{text:"All accounts: "+n+" of "+t+" completed"}),el("span",{class:"sb-pct",text:pc+"%"})),el("div",{class:"sb-track",role:"progressbar","aria-valuenow":String(pc),"aria-valuemin":"0","aria-valuemax":"100","aria-label":"Accounts completed"},f),el("div",{class:"sb-sub",text:(t-n)+" accounts not yet complete"}));};
-    const pct=Math.round(done.length/list.length*100);
-    const fill=el("i");fill.style.width=pct+"%";
-    box.append(el("section",{class:"sweepbar"},
-      el("div",{class:"sb-top"},el("b",{text:"In the sweep queue: "+done.length+" of "+list.length+" completed"}),el("span",{class:"sb-pct",text:pct+"%"})),
-      el("div",{class:"sb-track",role:"progressbar","aria-valuenow":String(pct),"aria-valuemin":"0","aria-valuemax":"100","aria-label":"Clients completed"},fill),
-      el("div",{class:"sb-sub",text:active.length+" still in progress"}),totalBar(done.length)));
-  }
   const cohorts=new Map();for(const e of active){const k=e[1].cohort||"No month set";if(!cohorts.has(k))cohorts.set(k,[]);cohorts.get(k).push(e);}
   if(!active.length&&!done.length){box.append(el("div",{class:"empty",text:"No clients in Content sweep yet. Add one above."}));}
   for(const [cohort,rows] of cohorts){
@@ -1111,11 +1174,7 @@ function renderPush(){
     const body=el("tbody");
     for(const [pid,p] of rows){
       const tr=el("tr");
-      const s=score(p.client);
       const nameCell=el("td",{class:"pclient"},p.client);
-      if(s){const a=el("a",{class:"chip"+(s[1]==="R"?" R":""),href:"https://docs.google.com/document/d/"+s[2]+"/edit",target:"_blank",rel:"noopener",title:((settings&&settings.month)||"Latest")+" deep audit"},"Health",el("span",{class:"l",text:String(Math.round(s[0]))}));nameCell.append(a);}
-      if(p.docs&&(p.docs.sweep||p.docs.copy)){const dl=el("div",{class:"pdocs"});if(p.docs.sweep)dl.append(el("a",{href:p.docs.sweep.url,target:"_blank",rel:"noopener",title:p.docs.sweep.name,text:"Sweep doc ↗"}));if(p.docs.copy)dl.append(el("a",{href:p.docs.copy.url,target:"_blank",rel:"noopener",title:p.docs.copy.name,text:"Page copy ↗"}));nameCell.append(dl);}
-      if(canWrite){const rm=el("button",{class:"rm",type:"button",text:"Remove from Content sweep"});rm.addEventListener("click",()=>removePush(pid,p));nameCell.append(rm);}
       tr.append(nameCell);
       let nDone=0;
       for(const [k,label,type] of PSTAGES){
@@ -1125,7 +1184,7 @@ function renderPush(){
           const t=whoFor(c);
           const b=el("button",{class:"cell s-"+(c.status||"todo"),type:"button",title:c.title},
             el("span",{class:"status","data-s":c.status||"todo",text:SLABEL[c.status]||"To do"}),
-            el("span",{class:"who"},t?el("span",{class:"av",text:t.ini,"aria-hidden":"true"}):null,t?t.name:(c.lane==="backlog"?"Not sent yet":c.status==="done"?"Finished":"—")));
+            el("span",{class:"who"},t?face(t):null,t?t.name:(c.lane==="backlog"?"Not sent yet":c.status==="done"?"Finished":"—")));
           b.addEventListener("click",()=>openDialog(cid));td.append(b);
           if(canWrite){const isD=c.status==="done";const k2=el("button",{class:"mkdone"+(isD?" on":""),type:"button",title:isD?"Reopen this step":"Mark this step done",text:isD?"↺ Reopen":"✓ Mark done"});k2.addEventListener("click",()=>toggleDone(cid,c));td.append(k2);}
         }else{
@@ -1135,20 +1194,49 @@ function renderPush(){
         }
         tr.append(td);
       }
-      const pct=nDone/PSTAGES.length*100;
-      const pg=el("td",null,el("div",{class:"prog"},el("div",{class:"track"},(()=>{const i=el("i");i.style.width=pct+"%";return i;})()),nDone+" of "+PSTAGES.length));
-      if(nDone===PSTAGES.length){pg.append(el("div",{style:"margin-top:6px"},el("span",{class:"complete",text:"Complete"})));
-        if(canWrite){const m=el("button",{class:"btn",type:"button",style:"margin-top:6px;padding:4px 10px;font-size:12px",text:"Move to complete"});m.addEventListener("click",()=>markComplete(pid,p));pg.append(m);}}
+      const pg=el("td",{class:"pietd"},pie(nDone,PSTAGES.length));
+      if(nDone===PSTAGES.length&&canWrite){const m=el("button",{class:"btn",type:"button",style:"margin-top:6px;padding:4px 10px;font-size:12px",text:"Move to Ongoing"});m.addEventListener("click",()=>markComplete(pid,p));pg.append(m);}
       tr.className=nDone===PSTAGES.length?"p-done":nDone?"p-some":"p-none";tr.append(pg);body.append(tr);
     }
     tb.append(body);sec.append(tb);box.append(sec);
   }
+  /* Ongoing: finished sweeps, still audited every month. Green unless the fleet summary says something's
+     slipping for that client, then yellow or red by how bad it is. */
   if(done.length){
-    const sec=el("section",{class:"cohort"});
-    sec.classList.add("cohort-done");sec.append(el("h3",null,"Complete",el("span",{text:"Sweep implemented, AI summaries and FAQs added, schema done. Still audited monthly."})));
-    sec.append(el("div",{class:"donelist"},...done.map(([,p])=>{const s=score(p.client);return el(s?"a":"span",{class:"chip",href:s?"https://docs.google.com/document/d/"+s[2]+"/edit":null,target:s?"_blank":null,rel:s?"noopener":null},p.client+(p.completed?" · "+p.completed:""),s?el("span",{class:"l",text:String(Math.round(s[0]))}):null);})));
-    box.append(sec);
+    const SS=settings&&settings.sweepStatus||{};
+    const st=n=>{const k=Object.keys(SS).find(x=>x.toLowerCase()===String(n).toLowerCase());return k?SS[k]:null;};
+    const sec=el("section",{class:"cohort ongoing"});
+    sec.append(el("h3",null,"Ongoing",el("span",{text:done.length+" client"+(done.length>1?"s":"")+" · sweep done, kept up every month"})));
+    const tb=el("table",{class:"ptable"});
+    const hr=el("tr",null,el("th",{text:"Client"}));
+    PSTAGES.forEach(([k,label],i)=>hr.append(el("th",null,el("span",{class:"step",text:String(i+1)}),label)));
+    hr.append(el("th",{text:"Progress"}));tb.append(el("thead",null,hr));
+    const body=el("tbody");
+    for(const [pid,p] of done){
+      const x=st(p.client);const sev=x&&x.sev||"G";
+      const tip=x&&x.status?x.status:"Done";
+      const tr=el("tr",{class:"og og-"+sev,title:tip});
+      tr.append(el("td",{class:"pclient"},el("span",{class:"sevdot s"+sev,"aria-label":sev==="G"?"On track":sev==="Y"?"Needs a look":"Slipping"}),p.client));
+      PSTAGES.forEach(([k,label])=>{
+        const hit=stageCard(p.client,k);
+        const b=el("button",{class:"cell ogcell s"+sev,type:"button",title:tip},el("span",{class:"status",text:sev==="G"?"Done":sev==="Y"?"Check":"Redo"}));
+        if(hit)b.addEventListener("click",()=>openDialog(hit[0]));else b.disabled=true;
+        tr.append(el("td",null,b));
+      });
+      tr.append(el("td",{class:"pietd"},pie(sev==="G"?PSTAGES.length:sev==="Y"?PSTAGES.length-1:PSTAGES.length-2,PSTAGES.length,sev)));
+      body.append(tr);
+    }
+    tb.append(body);sec.append(tb);box.append(sec);
   }
+}
+/* a little pie that fills as the steps get done */
+function pie(n,total,sev){
+  const pc=total?Math.round(n/total*100):0;
+  const col=sev==="R"?"#d64545":sev==="Y"?"#e0a100":"#2e8540";
+  const p=el("div",{class:"pie",role:"img","aria-label":n+" of "+total+" steps done",title:n+" of "+total+" steps done"});
+  p.style.background="conic-gradient("+col+" "+pc+"%, #e5eced 0)";
+  p.append(el("span",{text:n+"/"+total}));
+  return p;
 }
 async function startStage(client,stage,label,type){
   const id=await newCard({title:client+": "+label.toLowerCase().replace(/^ai/,"AI"),type,lane:"backlog",clients:[client],status:"todo",priority:"med",detail:"",link:"",due:"",
@@ -1172,36 +1260,166 @@ $("#pushAdd").addEventListener("submit",trackH(async e=>{
   try{await db.doc("push/"+pid).set({client,cohort,order:Date.now()/1e6,createdAt:new Date().toISOString()});$("#paClient").value="";toast(client+" added to Content sweep");}catch(e2){handleWriteError(e2);}
 }));
 const STEPCOLS=[[1,"Keywords"],["2a","On-page content"],["2b","AI summaries"],["2c","FAQs"],[3,"Schema & technical"],[4,"Meta tags"],[5,"Citations"]];
+/* ---------- the task pool: one column per client ----------
+   Clients come in fleet-summary order (RED, then YELLOW, then GREEN, lowest health first). Each column holds
+   that client's share of every open task, in SEO-hierarchy order and highest priority first, and only as
+   many as the client's monthly SEO hours cover (hours live in Baseboard); the rest wait for next month. */
+const EST={keywords:1,sweep:4,implement:3,content:3,summary:2,faq:2.5,schema:1.5,technical:2,meta:1,citations:1,audit:1,reporting:1,other:1};
+const LIGHTRANK={R:0,Y:1,G:2};
+const lcn=s=>String(s||"").trim().toLowerCase();
+function estHours(c,client){const n=auditPages(client,c.type).length;return Math.min(10,Math.round(((c.hours||EST[c.type]||1)+Math.min(n,20)*0.15)*4)/4);}
+function fmtH(h){return (Math.round(h*4)/4).toString().replace(/\.0+$/,"")+"h";}
+function stripClient(t,client){const x=String(t||"");return lcn(x).indexOf(lcn(client)+":")===0?x.slice(client.length+1).trim():x;}
+/* what the audit says for this client on this task, without the client's name: "0 of 56, 3rd cycle" */
+function clientSpec(c,client){
+  let l=clientLine(c.detail||"",client);if(!l)return "";
+  l=l.slice(client.length).trim().replace(/^[:(]\s*/,"").replace(/\)\s*$/,"");return l;
+}
+function prioOf(c,client){
+  let sc=0;
+  if(c.rank)sc+=Math.max(0,3.5-(c.rank-1)*0.6);
+  const s=score(client);if(s)sc+=s[1]==="R"?3:s[1]==="Y"?1.5:0;
+  const spec=clientSpec(c,client)+" "+(c.detail||"");
+  const cy=clientSpec(c,client).match(/(\d)(?:st|nd|rd|th) cycle/i);if(cy)sc+=Math.min(4,+cy[1])*0.75;
+  if(/\b0%|\b0 of \d|none|no tracker|unclaimed|0\/\d/i.test(clientSpec(c,client)))sc+=1;
+  const v=pillarScore(client,pillarOf(c));if(v!=null)sc+=v<25?2.5:v<45?1.5:v<60?0.5:0;
+  if(c.priority==="high"&&!c.rank)sc+=2;
+  return {sc,label:sc>=6?"High":sc>=3.5?"Medium":"Low"};
+}
+function clientHours(client){
+  const B=settings&&settings.basecamp||{};const pr=(B.projects||{})[lcn(client)];
+  const H=settings&&settings.bcHours||{};
+  if(pr&&pr.id&&H[pr.id]!=null)return {h:+H[pr.id],projectId:pr.id};
+  const M=settings&&settings.hoursManual||{};
+  const k=Object.keys(M).find(n=>lcn(n)===lcn(client));
+  return {h:k!=null?+M[k]:null,projectId:pr&&pr.id||null};
+}
+function poolClients(items){
+  const names=new Map();const add=n=>{n=String(n||"").trim();if(n&&!names.has(lcn(n)))names.set(lcn(n),n);};
+  if(settings&&settings.scoreboard)Object.keys(settings.scoreboard).forEach(add);
+  items.forEach(x=>add(x.client));
+  return [...names.values()].sort((a,b)=>{const sa=score(a),sb=score(b);
+    const ra=sa?(LIGHTRANK[sa[1]]??2.5):3,rb=sb?(LIGHTRANK[sb[1]]??2.5):3;if(ra!==rb)return ra-rb;
+    const ha=sa&&sa[0]!=null?sa[0]:999,hb=sb&&sb[0]!=null?sb[0]:999;return ha-hb||a.localeCompare(b);});
+}
 function renderTop(){
   const box=$("#steps");box.replaceChildren();
   const all=[...cards.entries()].filter(([,c])=>c.lane==="backlog");
-  $("#topCount").textContent=all.length?String(all.length):"";
-  const vis=all.filter(([,c])=>matches(c)).sort((a,b)=>(stageOf(a[1])-stageOf(b[1]))||((a[1].order||0)-(b[1].order||0)));
-  const nf=x=>!isFixCard(x[1]);
-  const cols=STEPCOLS.map(([n,name],i)=>({n,num:i+1,name,items:vis.filter(x=>nf(x)&&stepCol(x[1])===n),total:all.filter(x=>nf(x)&&stepCol(x[1])===n).length}));
-  const other=vis.filter(x=>nf(x)&&!stepNo(x[1]));
-  if(other.length)cols.push({n:"·",name:"Other",items:other,total:all.filter(x=>nf(x)&&!stepNo(x[1])).length});
-  box.style.gridTemplateColumns="repeat("+(cols.length+1)+",minmax(330px,1fr))";
-  box.append(renderFixCol(vis));
-  for(const col of cols){
-    const sec=el("section",{class:"stepcol top","aria-label":"Step "+(col.num||col.n)+" "+col.name});
-    sec.append(el("div",{class:"stepcol-h"},el("div",{class:"num",text:String(col.num||col.n),"aria-hidden":"true"}),
-      el("div",null,el("h3",{text:col.name}),el("div",{class:"meta",text:col.total+" unassigned"+(col.items.length!==col.total?" · "+col.items.length+" shown":"")}))));
-    const list=el("div",{class:"list"});
-    const worst=[];
-    if(worst.length){
-      list.append(el("div",{class:"group-h"},el("span",{text:"Top 5 clients to start with"})));
-      list.append(el("ol",{class:"worst"},...worst.map(w=>el("li",null,el("details",{class:"wd"},el("summary",null,el("b",{text:w.n}),el("span",{class:"lv"+(w.v<45?" R":""),title:w.pl+" score",text:String(Math.round(w.v))}),el("span",{class:"wc",text:w.tasks.length+" task"+(w.tasks.length>1?"s":"")})),el("div",{class:"wt",text:w.tasks.join(" · ")}))))));
-    }
-    let lastG=null;
-    for(const [id,c] of col.items){
-      const g=c.group?cs(c.group).replace(/^Fleet · .*/,"Fleet summary tasks"):"Added by the team";
-      if(g!==lastG){list.append(el("div",{class:"group-h"},el("span",{text:g})));lastG=g;}
-      const node=cardEl(id,c);node.draggable=false;list.append(node);
-    }
-    if(!col.items.length)list.append(el("div",{class:"empty",text:col.total?"Nothing here matches the filters.":"Everything in this step has been sent out."}));
-    sec.append(list);box.append(sec);
+  const cf=clientFilter();
+  const items=[];
+  for(const [id,c] of all){
+    if(!matches(c))continue;
+    const cl=(c.clients||[]).length?c.clients:["No client"];
+    for(const n of cl)if(!cf||cf(n))items.push({id,c,client:n});
   }
+  $("#topCount").textContent=items.length?String(items.length):"";
+  const clients=poolClients(items).filter(n=>!cf||cf(n));
+  box.classList.add("bycl");
+  box.style.gridTemplateColumns="repeat("+Math.max(1,clients.length)+",minmax(300px,320px))";
+  clients.forEach((client,ix)=>{
+    const mine=items.filter(x=>lcn(x.client)===lcn(client));
+    const held=mine.filter(x=>heldOn(x.c).includes(x.client)||isFixCard(x.c));
+    const ok=mine.filter(x=>!held.includes(x)).map(x=>Object.assign(x,{p:prioOf(x.c,client),h:estHours(x.c,client),step:stageOf(x.c)}))
+      .sort((a,b)=>Math.floor(a.step)-Math.floor(b.step)||b.p.sc-a.p.sc||a.step-b.step||(a.c.order||0)-(b.c.order||0));
+    const s=score(client);const H=clientHours(client);
+    const sec=el("section",{class:"stepcol top clcol"+(s&&s[1]==="R"?" red":""),"aria-label":client});
+    const head=el("div",{class:"clhead"});
+    head.append(el("div",{class:"clrank",text:String(ix+1),title:"Fleet summary priority"}),
+      el("div",{class:"clname"},el("h3",{text:client,title:(settings&&settings.clientNames&&settings.clientNames[client])||client}),
+        el("div",{class:"clmeta"},s?el("span",{class:"light L"+(s[1]||"")},s[1]==="R"?"Red":s[1]==="Y"?"Yellow":s[1]==="G"?"Green":"—"):null,
+          s&&s[0]!=null?el("span",{class:"hl",text:"Health "+Math.round(s[0])}):el("span",{class:"hl",text:"Not audited"}),
+          s&&s[2]?el("a",{class:"audit",href:"https://docs.google.com/document/d/"+s[2]+"/edit",target:"_blank",rel:"noopener",text:"Audit ↗"}):null)));
+    sec.append(head);
+    /* hours */
+    const planned=[],later=[];let used=0;
+    ok.forEach(x=>{if(H.h==null||used+x.h<=H.h+0.01){planned.push(x);used+=x.h;}else later.push(x);});
+    const hb=el("div",{class:"clhours"});
+    if(H.h!=null){const pct=Math.min(100,H.h?used/H.h*100:100);const tr=el("div",{class:"hbar"},(()=>{const i=el("i");i.style.width=pct+"%";return i;})());
+      hb.append(el("span",{text:fmtH(used)+" of "+fmtH(H.h)+" a month"}),tr);}
+    else hb.append(el("span",{class:"muted",text:"No monthly hours set: everything shows"}));
+    if(canWrite){const eb=el("button",{class:"hset",type:"button",text:H.h!=null?"Change":"Set hours",title:"Monthly SEO hours for "+client+" (kept in Baseboard)"});eb.addEventListener("click",e=>{e.stopPropagation();editHours(client,H,hb);});hb.append(eb);}
+    sec.append(hb);
+    const list=el("div",{class:"list"});
+    if(held.length){
+      list.append(el("div",{class:"group-h fix"},el("span",{text:"Fix the data first"})));
+      held.forEach(x=>list.append(poolItem(x,client,true)));
+    }
+    let lastStep=null;
+    planned.forEach(x=>{const st=colNo(x.c)?COLNAME[colNo(x.c)-1]:"Other";if(st!==lastStep){list.append(el("div",{class:"group-h"},el("span",{text:st})));lastStep=st;}list.append(poolItem(x,client));});
+    if(later.length){
+      const det=el("details",{class:"later"});
+      det.append(el("summary",null,"Next month · "+later.length+" more ("+fmtH(later.reduce((t,x)=>t+x.h,0))+")"));
+      later.forEach(x=>det.append(poolItem(x,client)));
+      list.append(det);
+    }
+    if(!mine.length)list.append(el("div",{class:"empty",text:"Nothing open for "+client+" this month."}));
+    sec.append(list);box.append(sec);
+  });
+  if(!clients.length)box.append(el("div",{class:"empty",text:"Nothing matches the filters."}));
+}
+function poolItem(x,client,isHeld){
+  const {id,c}=x;const t=TYPES[c.type]||TYPES.other;
+  const node=el("article",{class:"card pitem"+(isHeld?" held":""),"data-id":id,"data-client":client,tabindex:"0","aria-label":stripClient(c.title,client)+" for "+client});
+  node.style.setProperty("--stripe",t.c==="#DDE5ED"?"#9fb0c0":t.c);
+  const r1=el("div",{class:"row1"});
+  const sn=colNo(c);if(sn)r1.append(el("span",{class:"step",text:String(sn),title:"Step "+sn+" of the SEO hierarchy: "+COLNAME[sn-1]}));
+  const bd=el("span",{class:"badge",text:t.abbr,title:t.label});bd.style.background=t.c;bd.style.color=t.fg;r1.append(bd);
+  if(x.p)r1.append(el("span",{class:"pchip p"+x.p.label.charAt(0),text:x.p.label,title:"Priority, worked out from the fleet summary rank, the client's light and score, and how many cycles it has waited"}));
+  if(x.h)r1.append(el("span",{class:"hrs",text:"~"+fmtH(x.h)}));
+  node.append(r1,el("div",{class:"t",text:stripClient(c.title,client)}));
+  const spec=clientSpec(c,client);if(spec)node.append(el("div",{class:"spec",text:spec}));
+  const pg=auditPages(client,c.type);if(pg.length)node.append(el("div",{class:"pg",title:pg.map(r=>r[1]+" — "+r[2]).join("\n"),text:pg.length+" page"+(pg.length>1?"s":"")+" to fix: "+pg.slice(0,2).map(r=>r[1]).join(", ")+(pg.length>2?" …":"")}));
+  if(isHeld){const iss=dataIssue(client,pillarOf(c));if(iss)node.append(el("div",{class:"held",text:"⚠ "+iss.note}));}
+  if(canWrite&&!isHeld){
+    const fr=el("div",{class:"faces",role:"group","aria-label":"Give to"});
+    TEAM.forEach(tm=>{const b=el("button",{class:"fbtn",type:"button",title:"Give to "+(tm.full||tm.name)},face(tm));b.addEventListener("click",e=>{e.stopPropagation();giveTo(id,client,tm.id);});b.addEventListener("keydown",e=>e.stopPropagation());fr.append(b);});
+    node.append(fr);
+  }
+  node.addEventListener("click",()=>openDialog(id,null,client));
+  node.addEventListener("keydown",e=>{if(e.key==="Enter")openDialog(id,null,client);});
+  return node;
+}
+/* give one client's share of a card to someone: a one-client card moves; a shared card is split for that client */
+async function giveTo(id,client,who){
+  const c=cards.get(id);if(!c||!canWrite)return;
+  if((c.clients||[]).length>1)return assignClient(id,client,who);
+  const kw=c.keywords&&c.keywords.length?null:kwFor(c,client);
+  const patch={lane:who,status:"todo",order:Date.now()/1e6,movedAt:new Date().toISOString(),detail:pointedNote(c,client)};
+  if(kw&&kw.length)patch.keywords=kw;
+  const ok=await write(id,patch);
+  if(ok)toast("Given to "+who+".");
+}
+async function editHours(client,H,hb){
+  const cur=H.h!=null?String(H.h):"";
+  const inp=el("input",{type:"number",min:"0",step:"0.5",value:cur,class:"hin","aria-label":"Monthly hours for "+client});
+  const save=el("button",{class:"hset",type:"button",text:"Save"});
+  hb.replaceChildren(el("span",{text:"Hours a month:"}),inp,save);inp.focus();inp.select();
+  const go=async()=>{
+    const h=Math.max(0,Number(inp.value)||0);
+    try{
+      if(H.projectId&&hostRef&&hostRef.setHours){await hostRef.setHours(H.projectId,h);}
+      else{await track(db.doc("board/settings").update({["hoursManual."+client]:h}));if(!H.projectId)toast("Saved here. Pick "+client+"'s Basecamp project in Basecamp settings to keep it in Baseboard.");}
+    }catch(e){
+      try{await track(db.doc("board/settings").update({["hoursManual."+client]:h}));toast("Baseboard wasn't reachable, so the hours are kept in the tracker for now.");}catch(er){handleWriteError(er);}
+    }
+  };
+  save.addEventListener("click",e=>{e.stopPropagation();go();});
+  inp.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter")go();if(e.key==="Escape")renderTop();});
+  inp.addEventListener("click",e=>e.stopPropagation());
+}
+/* the notes a person gets: what to do, the client's numbers, and the pages that need the work */
+function pointedNote(c,client){
+  const out=[];
+  out.push("What to do: "+stripClient(c.title,client).replace(/\.$/,"")+".");
+  const spec=clientSpec(c,client);if(spec)out.push(client+": "+spec);
+  const pg=auditPages(client,c.type);
+  if(pg.length)out.push("Pages that need work ("+((pagesDoc&&pagesDoc.month)||"latest")+" audit):\n"+pg.slice(0,25).map(r=>"- "+r[1]+" — "+r[2]).join("\n"));
+  return out.join("\n\n");
+}
+const KW_TYPES=new Set(["sweep","implement","content","summary","faq"]);
+function kwFor(c,client){
+  if(!KW_TYPES.has(c.type)&&!c.pushClient)return [];
+  try{return hostRef&&hostRef.keywords?hostRef.keywords(client||(c.clients||[])[0]||c.pushClient||""):[];}catch(_){return [];}
 }
 function worstClients(items){
   const m=new Map();const cf=clientFilter();
@@ -1389,26 +1607,38 @@ async function cycleStatus(id,c){
 
 /* ---------- dialogs ---------- */
 let editing=null;
+function fillLanes(){
+  const opts=(sel,arr)=>{const v=sel.value;sel.replaceChildren(...arr.map(([v,l])=>el("option",{value:v,text:l})));if(v)sel.value=v;};
+  const lanes=[["backlog","Not assigned yet"],...TEAM.map(t=>[t.id,t.full||t.name]),["done","Done"]];
+  opts($("#dLane"),lanes);opts($("#qLane"),lanes.slice(0,-1));
+}
 function fillSelects(){
   const opts=(sel,arr)=>{sel.replaceChildren(...arr.map(([v,l])=>el("option",{value:v,text:l})));};
   const types=Object.entries(TYPES).sort((a,b)=>(STAGE[a[0]]||0)-(STAGE[b[0]]||0)).map(([k,v])=>[k,(colNo({type:k})?colNo({type:k})+" · ":"")+v.label]);
   opts($("#dType"),types);opts($("#qType"),types);
-  const lanes=[["backlog","Top tasks (unassigned)"],...TEAM.map(t=>[t.id,t.name]),["done","Done"]];
-  opts($("#dLane"),lanes);opts($("#qLane"),lanes.slice(0,-1));
+  fillLanes();
   opts($("#dStatus"),STATUS);
   $("#qType").value="keywords";
   const ft=$("#fType");ft.append(...types.map(([v,l])=>el("option",{value:v,text:l})));
 }
-function openDialog(id,preset){
+let editClient=null;
+function openDialog(id,preset,client){
   editing=id;
+  const c0=id?cards.get(id):null;
+  editClient=client&&c0&&(c0.clients||[]).length>1?client:null;
   const c=id?cards.get(id):Object.assign({type:"other",lane:"backlog",status:"todo",priority:"med",clients:[]},preset||{});
   if(!c)return;
   $("#dlgH").textContent=id?(c.lane==="backlog"&&canWrite?"Send or edit task":"Edit task"):"New task";
-  $("#dTitle").value=c.title||"";$("#dType").value=c.type||"other";$("#dLane").value=c.lane||"backlog";
+  $("#dTitle").value=editClient?editClient+": "+stripClient(c.title,editClient):(c.title||"");$("#dType").value=c.type||"other";$("#dLane").value=c.lane||"backlog";
   $("#dClients").value=(c.clients||[]).join(", ");renderDlgClients();$("#dStatus").value=c.status||"todo";$("#dPrio").value=c.priority||"med";
-  $("#dDue").value=c.due||"";$("#dBasket").value=c.basket||"";$("#dLink").value=resolveLink(c.link);$("#dDetail").value=c.detail||"";
+  $("#dDue").value=c.due||"";$("#dBasket").value=c.basket||"";$("#dLink").value=resolveLink(c.link);
+  const one=editClient||(c.clients||[])[0]||c.pushClient||"";
+  /* notes straight to the point: for one client's share of a shared card, just that client's pages and numbers */
+  $("#dDetail").value=editClient?pointedNote(c,editClient):(c.detail||(id&&one?pointedNote(c,one):""));
+  const kwOn=KW_TYPES.has(c.type)||!!c.pushClient;$("#dKwWrap").hidden=!kwOn;
+  $("#dKw").value=kwOn?((c.keywords&&c.keywords.length?c.keywords:kwFor(c,one))||[]).join("\n"):"";
   $("#dDelete").style.display=id&&canWrite?"":"none";
-  $("#dSplit").style.display=id&&canWrite&&(c.clients||[]).length>1?"":"none";
+  $("#dSplit").style.display="none";
   $("#dSave").style.display=canWrite?"":"none";
   [...$("#dlg").querySelectorAll("input,select,textarea")].forEach(i=>i.disabled=!canWrite);
   const who=$("#dWho");who.textContent=c.source?("Source: "+cs(c.source)):"";
@@ -1416,20 +1646,26 @@ function openDialog(id,preset){
   const sr=$("#sendRow");
   if(id&&canWrite&&c.lane==="backlog"){
     sr.classList.add("show");
-    $("#sendBtns").replaceChildren(...TEAM.map(t=>{const b=el("button",{class:"sendbtn",type:"button"},el("span",{class:"av",text:t.ini,"aria-hidden":"true"}),t.name);b.addEventListener("click",()=>sendTo(id,t.id));return b;}));
-    $("#sendHint").textContent=(c.clients||[]).length>1?"This card covers "+c.clients.length+" clients. Split it by client first if different people will take different clients.":"";
+    $("#sendBtns").replaceChildren(...TEAM.map(t=>{const b=el("button",{class:"sendbtn",type:"button",title:t.full||t.name},face(t),t.name);b.addEventListener("click",()=>sendTo(id,t.id));return b;}));
+    $("#sendHint").textContent=editClient?"Just "+editClient+"'s part of this task goes to them.":"";
   }else sr.classList.remove("show");
   $("#scrim").classList.add("show");setTimeout(()=>(sr.classList.contains("show")?sr.querySelector("button"):$("#dTitle")).focus(),30);
 }
 async function sendTo(id,who){
   const c=cards.get(id);if(!c)return;
+  const ec=editClient;
+  /* what's typed in the form goes along with it */
+  const kw=$("#dKwWrap").hidden?null:$("#dKw").value.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
+  const note=$("#dDetail").value.trim();
   closeDialog();
+  if(ec){await assignClient(id,ec,who);return;}
+  if(kw||note){const p={};if(kw)p.keywords=kw;if(note&&note!==c.detail)p.detail=note;if(Object.keys(p).length)await write(id,p);}
   const ok=await write(id,{lane:who,status:"todo",order:Date.now()/1e6,movedAt:new Date().toISOString()});
   if(!ok)return;
   const pr=openEarlier(Object.assign({},c,{lane:who}),id);
-  toast(pr?"Sent to "+who+". Heads up: "+(c.clients||[])[0]+" still has open "+(TYPES[pr.type]||TYPES.other).label.toLowerCase()+" work, which comes first.":"Sent to "+who+" — it's on the team board now.");
+  toast(pr?"Sent to "+who+". Heads up: "+(c.clients||[])[0]+" still has open "+(TYPES[pr.type]||TYPES.other).label.toLowerCase()+" work, which comes first.":"Sent to "+who+".");
 }
-function closeDialog(){$("#scrim").classList.remove("show");editing=null;}
+function closeDialog(){$("#scrim").classList.remove("show");editing=null;editClient=null;}
 function parseClients(s){return s.split(",").map(x=>x.trim()).filter(Boolean);}
 $("#dlg").addEventListener("submit",trackH(async e=>{
   e.preventDefault();if(!canWrite)return;
@@ -1438,7 +1674,18 @@ $("#dlg").addEventListener("submit",trackH(async e=>{
   if(prev&&prev.link==="FLEET"&&link===resolveLink("FLEET"))link="FLEET";
   const data={title:$("#dTitle").value.trim(),type:$("#dType").value,lane:$("#dLane").value,clients:parseClients($("#dClients").value),
     status:$("#dStatus").value,priority:$("#dPrio").value,due:$("#dDue").value,link,detail:$("#dDetail").value.trim(),basket:$("#dBasket").value};
+  if(!$("#dKwWrap").hidden)data.keywords=$("#dKw").value.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
   if(!data.title)return;
+  /* editing one client's share of a shared card makes it that client's own card */
+  if(editing&&editClient){
+    const id=editing,ec=editClient,c=cards.get(id);
+    const own=Object.assign({},c,data,{clients:[ec],splitFrom:id,createdAt:new Date().toISOString()});
+    delete own.srcKey;delete own.srcSig;delete own.bc;
+    if(own.lane==="done")own.status="done";
+    const nid=await create(own);
+    if(nid){const rest=(c.clients||[]).filter(x=>x!==ec);if(rest.length)await write(id,{clients:rest});else await remove(id);}
+    closeDialog();return;
+  }
   if(data.lane==="done")data.status="done";
   if(data.status==="done"&&data.lane!=="done"){data.prevLane=data.lane;data.lane="done";}
   if(editing){
@@ -1514,10 +1761,10 @@ $("#refreshBtn").addEventListener("click",async()=>{
 
 /* ---------- pages ---------- */
 function route(){
-  const h=location.hash;const v=h==="#board"?"board":h==="#sweep-push"?"push":"top";
-  $("#viewBoard").hidden=v!=="board";$("#viewTop").hidden=v!=="top";$("#viewPush").hidden=v!=="push";
-  [["#navBoard","board"],["#navTop","top"],["#navPush","push"]].forEach(([sel,k])=>{$(sel).classList.toggle("on",v===k);$(sel).setAttribute("aria-current",v===k?"page":"false");});
-  $("#fDone").parentElement.style.display=v==="board"?"":"none";
+  /* the team board is gone (people's boards live in Baseboard): an old #board link opens the task pool */
+  const h=location.hash;const v=h==="#sweep-push"?"push":"top";
+  $("#viewBoard").hidden=true;$("#viewTop").hidden=v!=="top";$("#viewPush").hidden=v!=="push";
+  [["#navTop","top"],["#navPush","push"]].forEach(([sel,k])=>{$(sel).classList.toggle("on",v===k);$(sel).setAttribute("aria-current",v===k?"page":"false");});
   if(v==="top"&&$("#qLane").value!=="backlog"&&!$("#qTitle").value)$("#qLane").value="backlog";
 }
 window.addEventListener("hashchange",route);route();
@@ -1744,6 +1991,7 @@ async function askColumn(person,force){
   if(!force&&(askedCol.has(person)||$("#colScrim").classList.contains("show")||$("#bcScrim").classList.contains("show")))return;
   askedCol.add(person);
   const sc=$("#colScrim"),body=$("#colBody");
+  $("#colH").textContent="Where should “New SEO Tasks” go?";
   $("#colSub").textContent=person+"’s Baseboard board has no column called “New SEO Tasks”. Pick the column it should go after; it’s added there and "+person+"’s SEO cards land in it.";
   body.replaceChildren(el("div",{class:"bcstat",text:"Loading "+person+"’s columns…"}));$("#colNote").textContent="";
   sc.classList.add("show");
@@ -1781,9 +2029,31 @@ function paintBc(){
   line.className="syncline bcline"+(cls?" "+cls:"");
   $("#bcText").textContent=txt;
   $("#bcRetry").hidden=!(I.envError&&I.present);
+  const older=bcOlder().length;
+  $("#bcIssues").hidden=!(bad||older);$("#bcIssues").textContent=bad?"See them":"Send older cards";
+  if(older&&cfg&&cfg.on&&I.present&&!I.envError&&!I.busy&&!bad)$("#bcText").textContent+=" · "+older+" assigned before this was on";
   maybeAskColumn();
 }
 $("#bcRetry").addEventListener("click",()=>{if(hostRef&&hostRef.overseeRetry)hostRef.overseeRetry();});
+function bcOlder(){const cfg=bcCfg();if(!cfg||!cfg.on)return [];return [...cards.entries()].filter(([,c])=>{const bc=c.bc||{};return !bc.id&&!bc.gone&&!bc.state&&c.status!=="done"&&TEAM.some(t=>t.id===c.lane)&&((cfg.people||{})[c.lane]||TEAM.find(t=>t.id===c.lane&&t.bcId))&&!bcWants(c);});}
+/* assigned cards that couldn't go to Basecamp (the team board is gone, so they're listed here) */
+$("#bcIssues").addEventListener("click",()=>{
+  const bad=[...cards.entries()].filter(([,c])=>c.bc&&(c.bc.state==="error"||c.bc.state==="blocked"||c.bc.state==="column"));
+  $("#colH").textContent="Cards that didn't reach Basecamp";
+  $("#colSub").textContent="Fix what each one says (often a client's Basecamp project in Basecamp settings) and it goes by itself.";
+  const box=el("div",{class:"colpick"});
+  bad.forEach(([id,c])=>{const b=el("button",{type:"button"},el("span",{class:"after",text:c.lane}),el("span",null,el("b",{text:c.title}),el("br"),el("small",{text:c.bc.msg||""})));
+    b.addEventListener("click",()=>{$("#colScrim").classList.remove("show");if(c.bc.state==="column")askColumn(c.lane,true);else openDialog(id);});box.append(b);});
+  const old=bcOlder();
+  if(old.length&&canWrite){
+    const all=el("button",{type:"button"},el("span",{class:"after",text:"All"}),el("span",null,el("b",{text:"Send the "+old.length+" cards assigned before Basecamp was switched on"})));
+    all.addEventListener("click",async()=>{$("#colScrim").classList.remove("show");for(const [id] of old)await write(id,{"bc.force":true});toast("Sending "+old.length+" cards to Basecamp.");});
+    box.append(all);
+    old.forEach(([id,c])=>{const b=el("button",{type:"button"},el("span",{class:"after",text:c.lane}),el("span",null,el("b",{text:c.title}),el("br"),el("small",{text:"Assigned before Basecamp was switched on. Click to send it."})));
+      b.addEventListener("click",async()=>{b.disabled=true;await write(id,{"bc.force":true});b.remove();});box.append(b);});
+  }
+  $("#colBody").replaceChildren(box);$("#colNote").textContent="";$("#colScrim").classList.add("show");
+});
 $("#bcOpen").addEventListener("click",()=>openBc());
 $("#bcCancel").addEventListener("click",()=>closeBc());
 $("#bcScrim").addEventListener("click",e=>{if(e.target.id==="bcScrim")closeBc();});
@@ -1829,7 +2099,7 @@ async function openBc(){
   const pg=el("div",{class:"bcgrid"},el("span",{class:"hd",text:"Tracker"}),el("span",{class:"hd",text:"Basecamp person"}),el("span",{class:"hd",text:"“New SEO Tasks” column"}));
   const rowsP=[];
   for(const t of TEAM){
-    const cur=P[t.id]||{};const sug=!cur.id&&matchPerson(t.name,people);
+    const cur=P[t.id]||(t.bcId?{id:t.bcId}:{});const sug=!cur.id&&matchPerson(t.name,people);
     const ps=el("select",{class:sug?"sug":""},opt("","Don't send to Basecamp"),...people.map(p=>opt(p.id,p.name,(cur.id||(sug&&sug.id))===p.id)));
     const cs=el("select");cs.dataset.seo="";
     const fillCols=async()=>{const pid=ps.value;cs.replaceChildren(opt("","—"));cs.disabled=!pid;cs.dataset.seo="";if(!pid)return;cs.replaceChildren(opt("","Loading…"));const r=await cols(pid);if(ps.value!==pid)return;
@@ -1884,7 +2154,7 @@ async function openBc(){
   const people_=Object.fromEntries(people.map(p=>[p.id,p])),proj_=Object.fromEntries(projects.map(p=>[p.id,p]));
 }
 /* read-only view for the guard tests (tests/test_team_tracker.py) */
-window.TRACKER={cards:()=>cards,pages:()=>pagesDoc,settings:()=>settings};
+window.TRACKER={cards:()=>cards,pages:()=>pagesDoc,settings:()=>settings,open:(id,client)=>openDialog(id,null,client)};
 
 render();
 $("#lanes").replaceChildren(el("div",{class:"empty",text:"Loading the board…"}));
@@ -1901,7 +2171,7 @@ $("#lanes").replaceChildren(el("div",{class:"empty",text:"Loading the board…"}
     if(extra.length){const dl=$("#clientList");const have=new Set([...dl.options].map(o=>o.value.toLowerCase()));extra.forEach(n=>{if(n&&!have.has(n.toLowerCase())){have.add(n.toLowerCase());dl.append(el("option",{value:n}));}});}
     let gotCards=false;
     const timer=setTimeout(()=>{if(!gotCards)banner("The board is taking a while to load. It may be out of date until it connects.");},10000);
-    db.doc("board/settings").onSnapshot(s=>{settings=s.exists?s.data():null;settingsLoaded=true;paintBc();renderStats();renderFilters();renderTop();renderLanes();showImporter();},()=>{});
+    db.doc("board/settings").onSnapshot(s=>{settings=s.exists?s.data():null;settingsLoaded=true;applyTeam();paintBc();renderStats();renderFilters();renderTop();renderLanes();showImporter();},()=>{});
     db.doc("board/pages").onSnapshot(s=>{pagesDoc=s.exists?s.data():null;pagesLoaded=true;showImporter();},()=>{});
     db.doc("board/sync").onSnapshot(s=>{syncDoc=s.exists?s.data():null;paintSync();},()=>{});
     setTimeout(()=>runSync(false),1200);
@@ -1909,7 +2179,7 @@ $("#lanes").replaceChildren(el("div",{class:"empty",text:"Loading the board…"}
     db.collection("cards").onSnapshot(snap=>{
       const m=new Map();for(const d of snap.docs)m.set(d.id,d.data());cards=m;
       if(!snap.metadata.fromCache){gotCards=true;cardsLoaded=true;clearTimeout(timer);banner(null);}
-      renderFilters();render();showImporter();paintBc();
+      applyTeam();renderFilters();render();showImporter();paintBc();
     },err=>{clearTimeout(timer);banner(err&&err.code==="permission-denied"?"Your sign-in can't open the tracker. Sign in to the SEO tool again.":"The board couldn't load. Reopen it to try again.");});
     return true;
   };

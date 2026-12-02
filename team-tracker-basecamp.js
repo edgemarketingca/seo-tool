@@ -64,7 +64,14 @@ function changed(){ subs.forEach(f => { try{ f(info()); }catch(e){} }); }
 function info(){ return {present: present(), seen: O.seen, version: O.version, busy: S.busy, envError: S.envError, last: S.last, cfg: cfg}; }
 
 /* ---------- what a card needs ---------- */
-let cfg = null, cards = new Map(), unsubCards = null, unsubCfg = null;
+let cfg = null, cards = new Map(), unsubCards = null, unsubCfg = null, team = [];
+/* Who a lane is in Basecamp: picked in Basecamp settings, or else the Baseboard team member with that lane name. */
+function personFor(lane){
+  const P = (cfg && cfg.people) || {};
+  if (P[lane] && P[lane].id) return P[lane];
+  const t = team.find(x => x.lane === lane && x.bcId);
+  return t ? Object.assign({id: t.bcId, name: t.name}, P[lane] || {}) : null;
+}
 const lower = s => String(s || '').trim().toLowerCase();
 const SEO_COL = 'New SEO Tasks';
 /* One to-do per client, each in that client's own project: a card covering seven clients makes seven. */
@@ -82,8 +89,7 @@ const itemsOf = bc => Array.isArray(bc.items) && bc.items.length ? bc.items : (b
 function need(c){
   if (!cfg || !cfg.on || !c) return null;
   const bc = c.bc || {};
-  const P = cfg.people || {};
-  const person = P[c.lane] && P[c.lane].id ? c.lane : null;
+  const person = personFor(c.lane) ? c.lane : null;
   const items = itemsOf(bc).filter(i => !i.gone);
   if ((c.lane === 'done' || c.status === 'done') && items.some(i => !i.completed) && !bc.gone) return 'complete';
   if (!person || c.status === 'done' || c.lane === 'archive') return null;
@@ -106,12 +112,13 @@ function notes(c, client){
   if (c.detail) out.push(String(c.detail));
   if (client && (c.clients || []).length > 1) out.push('This to-do is for ' + client + '. The tracker card covers: ' + c.clients.join(', '));
   else if ((c.clients || []).length) out.push('Client' + (c.clients.length > 1 ? 's' : '') + ': ' + c.clients.join(', '));
-  if (c.link) out.push('Link: ' + c.link);
+  if (Array.isArray(c.keywords) && c.keywords.length) out.push('Keywords to target:\n' + c.keywords.map(k => '- ' + k).join('\n'));
+  if (c.link && c.link !== 'FLEET') out.push('Link: ' + c.link);
   if (c.source) out.push('From: ' + c.source);
   return out.join('\n\n').slice(0, 5500);
 }
 const slug = s => lower(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
-const colArgs = person => { const P = (cfg.people || {})[person] || {}; return {colName: SEO_COL, after: typeof P.after === 'string' ? P.after : undefined}; };
+const colArgs = person => { const P = personFor(person) || {}; return {colName: SEO_COL, after: typeof P.after === 'string' ? P.after : undefined}; };
 
 /* ---------- the queue ---------- */
 let timer = null, again = false;
@@ -159,7 +166,7 @@ async function doCard(id, action){
       const pf = projectsFor(c);
       if (pf.none) return void await hold('blocked', 'Add the client to this card so it can go to their Basecamp project.');
       if (pf.missing.length) return void await hold('blocked', 'Pick the Basecamp project for ' + pf.missing.join(', ') + ' (Basecamp settings).');
-      const P = cfg.people[c.lane];
+      const P = personFor(c.lane);
       const multi = pf.list.length > 1;
       const plan = [];
       for (const {client, pr} of pf.list){
@@ -177,7 +184,7 @@ async function doCard(id, action){
       await ref.update({bc: {items, id: f.id, projectId: f.projectId, listId: f.listId, url: f.url, person: c.lane, personId: P.id, completed: items.every(i => i.completed), state: 'done', at: Date.now(), by: SID}});
       S.done++;
     } else if (action === 'reassign'){
-      const person = c.lane, P = cfg.people[person];
+      const person = c.lane, P = personFor(person);
       const items = itemsOf(bc).map(i => Object.assign({}, i));
       for (const it of items) if (!it.gone){ const r = await call('reassign', Object.assign({projectId: it.projectId, id: it.id, personId: P.id}, colArgs(person))); it.colId = r.colId || ''; }
       await ref.update({bc: Object.assign(bc, {items, person, personId: P.id, state: 'done', msg: null, tries: 0, next: null, at: Date.now()})});
@@ -261,6 +268,38 @@ async function pullDone(){
   } finally { pulling = false; }
 }
 
+/* ---------- Baseboard → tracker: the team's faces and each client's monthly SEO hours ----------
+   Copied into the tracker's settings so everyone sees them, Baseboard installed or not. New people on
+   Baseboard's team page show up in the tracker by themselves. */
+let settingsDoc = {}, teamAt = 0;
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || String(n || '');
+async function pullTeam(force){
+  if (!db() || !uid() || !present() || (!force && (document.visibilityState !== 'visible' || Date.now() - teamAt < (fast() ? 1000 : 30 * 60e3)))) return;
+  teamAt = Date.now();
+  try{
+    const [ppl, hrs] = await Promise.all([call('team', {}, 60000), call('hours', {}, 60000).catch(() => null)]);
+    const firsts = {}; ppl.forEach(p => { const f = firstName(p.name); firsts[f] = (firsts[f] || 0) + 1; });
+    const next = ppl.map(p => {
+      const f = firstName(p.name), parts = String(p.name).trim().split(/\s+/);
+      const lane = firsts[f] > 1 && parts[1] ? f + ' ' + parts[1].charAt(0) + '.' : f;
+      return {lane, name: p.name, bcId: String(p.id), avatar: p.avatar || '', ini: parts.map(x => x.charAt(0)).join('').slice(0, 2).toUpperCase(), title: p.title || ''};
+    });
+    const patch = {};
+    if (JSON.stringify(next) !== JSON.stringify(settingsDoc.team || null)) patch.team = next;
+    if (hrs && JSON.stringify(hrs) !== JSON.stringify(settingsDoc.bcHours || null)) patch.bcHours = hrs;
+    if (Object.keys(patch).length){
+      const ref = db().collection('users').doc(uid()).collection('tracker_board').doc('settings');
+      try{ await ref.update(patch); }catch(e){ if (e && e.code === 'not-found') await ref.set(patch, {merge: true}); }
+    }
+  }catch(e){ /* no Baseboard here or Basecamp unreachable: the copy in the tracker stays as it was */ }
+}
+async function setHours(projectId, h){
+  const r = await call('setHours', {projectId, h});
+  const ref = db().collection('users').doc(uid()).collection('tracker_board').doc('settings');
+  await ref.update({['bcHours.' + projectId]: r.h});
+  return r;
+}
+
 /* ---------- listening ---------- */
 function start(){
   if (unsubCfg || !db() || !uid()) return !!unsubCfg;
@@ -268,6 +307,8 @@ function start(){
   unsubCfg = base.collection('tracker_board').doc('settings').onSnapshot(s => {
     const d = s.exists ? s.data() : null;
     cfg = d && d.basecamp ? d.basecamp : null;
+    team = d && Array.isArray(d.team) ? d.team : [];
+    settingsDoc = d || {};
     const j = JSON.stringify(cfg); if (j !== cfgJson){ cfgJson = j; cfgAt = Date.now(); }
     changed();
     if (cfg && cfg.on && !unsubCards){
@@ -284,13 +325,15 @@ if (!start()){ const t = setInterval(() => { if (start()) clearInterval(t); }, 2
 /* every 2 minutes while the tool is on screen, and as soon as it comes back on screen */
 setInterval(() => pullDone(), fast() ? 2000 : 2 * 60e3);
 setTimeout(() => pullDone(), fast() ? 500 : 30000);
+setTimeout(() => pullTeam(true), fast() ? 800 : 8000);
+setInterval(() => pullTeam(false), fast() ? 3000 : 5 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ schedule(800); setTimeout(pullDone, 1500); } });
 
 window.EdgeOversee = {
   present, info, call,
   subscribe(f){ subs.add(f); try{ f(info()); }catch(e){} return () => subs.delete(f); },
   retry(){ S.pausedUntil = 0; S.envError = null; schedule(0); },
-  pullDone,
+  pullDone, pullTeam, setHours, personFor: l => personFor(l),
   need: c => need(c), projectsFor: c => projectsFor(c), SEO_COL
 };
 })();

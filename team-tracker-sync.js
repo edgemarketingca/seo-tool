@@ -110,7 +110,7 @@ function parseFleet(html, name){
   const B = blocks(html);
   const ymM = String(name || '').match(/(\d{4})-(\d{2})/) || (B.find(b => /run month/i.test(b.text || '')) || {text: ''}).text.match(/(\d{4})-(\d{2})/);
   const ym = ymM ? ymM[1] + '-' + ymM[2] : null;
-  const out = {ym, audited: null, lights: null, rows: [], tasks: [], notes: []};
+  const out = {ym, audited: null, lights: null, rows: [], tasks: [], notes: [], sweepDone: []};
   const head = B.find(b => b.t === 'p' && /clients audited/i.test(b.text));
   if (head){ const m = head.text.match(/clients audited:\s*(\d+)/i); if (m) out.audited = +m[1]; }
   let section = null;
@@ -119,7 +119,7 @@ function parseFleet(html, name){
       const t = b.text.toLowerCase();
       const top = t.match(/^top\s*\d+\s*[—–-]\s*(.+)$/);
       section = top ? (/keyword/.test(top[1]) ? 'keywords' : /content/.test(top[1]) ? 'content' : /schema|technical/.test(top[1]) ? 'schema' : /meta/.test(top[1]) ? 'meta' : /citation|profile/.test(top[1]) ? 'citations' : null)
-              : (/^notes?\b/.test(t) ? 'notes' : null);
+              : (/^notes?\b/.test(t) ? 'notes' : /content sweep/.test(t) ? 'sweepdone' : null);
       continue;
     }
     if (b.t === 'p' && section === 'notes'){ out.notes.push(b.text); continue; }
@@ -127,6 +127,14 @@ function parseFleet(html, name){
     if (headerIs(b, 'Light')){
       out.lights = {};
       b.rows.slice(1).forEach(r => { const k = (r[0].text.match(/green|yellow|red/i) || [''])[0].toLowerCase(); if (k) out.lights[k] = num(r[1] && r[1].text) || 0; });
+    } else if (section === 'sweepdone' && headerIs(b, 'Client')){
+      /* "Content Sweep Complete": the clients whose sweep is done, with this month's Content score and a status */
+      const h = b.rows[0].map(c => norm(c.text));
+      const sc = h.findIndex((x, i) => i && /content/.test(x)), st = h.findIndex(x => /status/.test(x));
+      b.rows.slice(1).forEach(r => {
+        const full = clean(r[0].text).replace(/\s*\*+\s*$/, '');
+        if (full) out.sweepDone.push({full, content: sc > -1 && r[sc] ? num(r[sc].text) : null, status: st > -1 && r[st] ? clean(r[st].text) : ''});
+      });
     } else if (headerIs(b, 'Client')){
       const h = b.rows[0].map(c => norm(c.text));
       const col = k => h.findIndex(x => x.startsWith(k));
@@ -288,10 +296,20 @@ async function run(o){
       const pk = PILLAR_ORDER.filter(x => new RegExp('\\b' + (x === 'meta' ? 'meta' : x) + '\\b', 'i').test(m[2]));
       (pk.length ? pk : ['content']).forEach(x => { (issues[who] = issues[who] || {})[x] = first; });
     });
+    /* finished sweeps (now "Ongoing"): green unless the fleet summary says something's slipping */
+    const sweepSev = r => {
+      const t = String(r.status || '').toLowerCase(), low = r.content != null && r.content < 45;
+      if (/^complete\b/.test(t) && !low) return 'G';
+      if (/fail|broken|regress|dropp|red\b|lost/.test(t) || (low && /gap|0%|no action|unchanged|stall|open/.test(t))) return 'R';
+      if (/gap|0%|no action|unchanged|stall|open|behind|missing|cycle/.test(t) || low) return 'Y';
+      return 'G';
+    };
+    const sweepStatus = {};
+    fleet.sweepDone.forEach(r => { const k = shortFor(r.full); sweepStatus[k] = {status: r.status, content: r.content, sev: sweepSev(r)}; });
     const nextSettings = {
       month: result.month, audited: fleet.audited != null ? fleet.audited : fleet.rows.length,
       lights: fleet.lights || settings.lights || null,
-      scoreboard, pillars, clientNames,
+      scoreboard, pillars, clientNames, sweepStatus,
       fleetUrl: docUrl(fleetFile.id), auditFolderUrl: folderUrl(monthFolder.id),
       sweepFolderUrl: sweepFolder ? folderUrl(sweepFolder.id) : (settings.sweepFolderUrl || ''),
       /* a new month starts with this month's problems; within a month, what the team added stays */
@@ -386,6 +404,20 @@ async function run(o){
           const pid = norm(who).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('c' + now);
           await fdb.doc(P('push/' + pid)).set({client: who, cohort: ymName(docs.sweep.ym), order: Date.now() / 1e6, createdAt: new Date().toISOString(), auto: true, docs: links});
           result.sweepAdded++;
+        }
+      }
+    }
+    /* clients the fleet summary lists as finished sweeps sit in the sweep table's "Ongoing" part */
+    {
+      const byClient = new Map(pushes.map(p => [String(p.d.client || '').toLowerCase(), p]));
+      for (const who of Object.keys(sweepStatus)){
+        const p = byClient.get(who.toLowerCase());
+        if (!p){
+          const pid = norm(who).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('c' + now);
+          await fdb.doc(P('push/' + pid)).set({client: who, cohort: '', order: Date.now() / 1e6, createdAt: new Date().toISOString(), auto: true, complete: true, completed: ymName(fleet.ym)});
+          result.sweepAdded++;
+        } else if (!p.d.complete){
+          await fdb.doc(P('push/' + p.id)).set({complete: true, completed: ymName(fleet.ym)}, {merge: true});
         }
       }
     }
