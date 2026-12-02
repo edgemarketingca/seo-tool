@@ -628,6 +628,27 @@ const chIcon = (src, size, cls) => {
 const Channels = {
   map: {}, loaded: false, unsub: null,
   key: (src, id) => src + '_' + String(id).replace(/[^\w-]/g, ''),
+  /* Only the last KEEP_MONTHS months (and their days) are kept: older data cost cloud quota and nobody read it. */
+  KEEP_MONTHS: 3,
+  trim(rec){
+    const keep = Object.keys(rec.months || {}).sort().slice(-this.KEEP_MONTHS);
+    const months = {}; keep.forEach(k => { months[k] = rec.months[k]; });
+    const from = keep[0] || '';
+    const daily = (rec.daily || []).filter(r => Array.isArray(r) && r[0] && (!from || String(r[0]).slice(0, 7) >= from)).slice(-100);
+    return Object.assign({}, rec, {months, daily});
+  },
+  oversized(rec){ return Object.keys(rec.months || {}).length > this.KEEP_MONTHS || (rec.daily || []).length > 100 || (rec.daily || []).some(r => Array.isArray(r) && r[0] && Object.keys(rec.months || {}).length && String(r[0]).slice(0, 7) < Object.keys(rec.months).sort()[0]); },
+  /* Once per browser: rewrite stored accounts that still hold more than KEEP_MONTHS. Only docs that change are written. */
+  async prune(raw){
+    if (this._pruned) return; this._pruned = true;
+    const col = this.col(); if (!col) return;
+    for (const id of Object.keys(raw)){
+      const d = raw[id]; let rec; try{ rec = JSON.parse(d.payload || '{}'); }catch(e){ continue; }
+      if (!this.oversized(rec)) continue;
+      const t = this.trim(rec);
+      try{ await col.doc(id).update({payload: JSON.stringify(t)}); }catch(e){ if (/quota|exhausted/i.test(String(e && (e.code || e.message)))) return; }
+    }
+  },
   col(){ return (typeof fbDb !== 'undefined' && fbDb && typeof fbUid !== 'undefined' && fbUid) ? fbDb.collection('users').doc(fbUid).collection('edgeChannels') : null; },
   start(){
     try{ const cache = JSON.parse(localStorage.getItem('osChannels') || '{}'); if (cache && typeof cache === 'object') this.map = cache; }catch(e){}
@@ -635,8 +656,9 @@ const Channels = {
       const col = this.col(); if (!col){ setTimeout(tryCol, 1500); return; }
       if (this.unsub) return;
       this.unsub = col.onSnapshot(snap => {
-        const m = {};
-        snap.forEach(doc => { try{ const d = doc.data(); m[doc.id] = Object.assign(JSON.parse(d.payload || '{}'), {source: d.source, _at: d.at, _by: d.by}); }catch(e){} });
+        const m = {}, raw = {};
+        snap.forEach(doc => { try{ const d = doc.data(); raw[doc.id] = d; m[doc.id] = Object.assign(this.trim(JSON.parse(d.payload || '{}')), {source: d.source, _at: d.at, _by: d.by}); }catch(e){} });
+        setTimeout(() => this.prune(raw), 20000);
         const changed = JSON.stringify(Object.keys(m).map(k => [k, m[k]._at])) !== JSON.stringify(Object.keys(this.map).map(k => [k, this.map[k]._at]));
         this.map = m; this.loaded = true;
         try{ localStorage.setItem('osChannels', JSON.stringify(m).slice(0, 4e6)); }catch(e){}
@@ -661,7 +683,7 @@ const Channels = {
     const out = {};
     Object.keys(SOURCES).forEach(src => {
       const acc = this.list(src).filter(a => { const l = this.link(a); return l && l.id === c.id; });
-      if (acc.length) out[src] = acc.map(a => ({id: a.id, name: a.name, currency: a.currency, months: a.months || {}, daily: (a.daily || []).slice(-400)}));
+      if (acc.length) out[src] = acc.map(a => ({id: a.id, name: a.name, currency: a.currency, months: a.months || {}, daily: (a.daily || []).slice(-100)}));
     });
     return out;
   },
@@ -681,7 +703,7 @@ const Channels = {
       /* New months add to old ones; a month read again replaces itself. */
       const months = Object.assign({}, prev.months || {}, a.months || {});
       const daily = {}; (prev.daily || []).concat(a.daily || []).forEach(r => { if (Array.isArray(r) && r[0]) daily[r[0]] = r; });
-      const rec = Object.assign({}, prev, a, {months, daily: Object.keys(daily).sort().slice(-500).map(k => daily[k]), source: payload.source});
+      const rec = this.trim(Object.assign({}, prev, a, {months, daily: Object.keys(daily).sort().map(k => daily[k]), source: payload.source}));
       delete rec._at; delete rec._by;
       const str = JSON.stringify(rec);
       if (str.length > 900000) throw new Error(a.name + ' is too big to store; send fewer days.');

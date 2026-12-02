@@ -10863,6 +10863,12 @@ state = loadState();
 const STATE_DOC = 'meridianState';
 const STATE_CHUNK_PREFIX = 'meridianStateChunk';
 const CLOUD_CHUNK = 700000;    /* ~0.7 MB per document, well under the 1 MiB cap */
+/* v3: the workspace is cut where its content says (not every 700 KB), and each piece is stored
+   under a name made from its content. An edit changes one or two pieces, so a save writes those
+   and a teammate's browser reads only those: it used to rewrite, delete and re-read all ~19
+   (Dec 1, 2026: the free daily Firestore quota ran out by noon). */
+const STATE_PART_PREFIX = 'meridianStatePart';
+const PART_MIN = 65536, PART_MAX = 600000, PART_MASK = (1 << 16) - 1, PART_MAX_BYTES = 1000000;
 const CLOUD_BATCH_MAX = 8;     /* keeps one atomic commit under the request cap */
 const CLOUD_PARALLEL = 2;      /* parts in flight at once: more than this stalls Firestore's connection on a big workspace */
 const CLOUD_STUCK_MS = 120000; /* a save that hasn't finished by then is reported, not left looking "Synced" */
@@ -11490,7 +11496,8 @@ function queueCloud(){
   const now = Date.now();
   if (!fbTimer) fbQueuedAt = now;
   clearTimeout(fbTimer);
-  const wait = Math.max(0, Math.min(900, 2500 - (now - fbQueuedAt)));
+  /* Edits within a few seconds go up as one save (each save costs cloud quota for every open tab). */
+  const wait = window.__edgeFastWaits ? Math.max(0, Math.min(900, 2500 - (now - fbQueuedAt))) : Math.max(0, Math.min(3000, 8000 - (now - fbQueuedAt)));
   fbTimer = setTimeout(() => { fbTimer = null; cloudSave(); }, wait);
 }
 /* Closing the tab a second after adding a keyword used to lose it, because
@@ -11572,6 +11579,42 @@ function setSync(msg, kind){
     el.querySelector('span').textContent = msg;
   });
 }
+const PART_GEAR = (() => { const g = new Uint32Array(256); let x = 0x9e3779b9; for (let i = 0; i < 256; i++){ x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; g[i] = x; } return g; })();
+function utf8Len(str){ let n = 0; for (let i = 0; i < str.length; i++){ const c = str.charCodeAt(i); n += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c < 0xdc00) ? (i++, 4) : 3; } return n; }
+/* Content-defined cut points: the same text always cuts in the same places, so an edit only
+   changes the piece (or two) around it. A piece too big for one document is halved. */
+function splitParts(json){
+  const out = [], n = json.length; let start = 0, h = 0;
+  for (let i = 0; i < n; i++){
+    h = ((h << 1) + PART_GEAR[json.charCodeAt(i) & 255]) >>> 0;
+    const len = i + 1 - start;
+    if ((len >= PART_MIN && (h & PART_MASK) === 0) || len >= PART_MAX){ out.push(json.slice(start, i + 1)); start = i + 1; h = 0; }
+  }
+  if (start < n || !out.length) out.push(json.slice(start));
+  const fit = [];
+  const add = p => { if (p.length > PART_MAX_BYTES / 3 && utf8Len(p) > PART_MAX_BYTES){ let m = p.length >> 1; const c = p.charCodeAt(m - 1); if (c >= 0xd800 && c < 0xdc00) m++; add(p.slice(0, m)); add(p.slice(m)); } else fit.push(p); };
+  out.forEach(add);
+  return fit;
+}
+function partHash(str){
+  const run = seed => {
+    let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < str.length; i++){ const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  };
+  return run(str.length) + run(0x5bd1e995 ^ str.length).slice(0, 8);
+}
+/* Pieces this browser has read from, or written to, the cloud: hash -> text. Lets a live pull
+   read only new pieces and a save skip pieces the cloud already has. */
+let cloudParts = new Map();
+function cloudPartsKeep(head){
+  if (!head) return;
+  const keep = new Set([].concat(head.parts || [], head.prevParts || []));
+  if (!keep.size) return;
+  Array.from(cloudParts.keys()).forEach(h => { if (!keep.has(h)) cloudParts.delete(h); });
+}
 function chunkState(json){
   const chunks = [];
   for (let i = 0; i < json.length; i += CLOUD_CHUNK) chunks.push(json.slice(i, i + CLOUD_CHUNK));
@@ -11649,6 +11692,7 @@ async function cloudSave(){
     const col = fbDb.collection('users').doc(fbUid).collection('data');
     const headRef = col.doc(STATE_DOC);
     let wrote = false;
+    const forceParts = new Set();
     for (let attempt = 0; attempt < 5 && !wrote; attempt++){
       /* Somebody at another desk may have saved since this browser last read
          the cloud. Their copy is pulled down and merged into this one first,
@@ -11686,56 +11730,75 @@ async function cloudSave(){
       const rev = SESSION_ID + ':' + (++cloudWriteSeq);
       const json = JSON.stringify(state);
       persisted = persistLocalQuiet(json) || persisted;
-      const chunks = chunkState(json);
+      const parts = splitParts(json), hashes = parts.map(partHash);
       const head = {
-        format: 'chunked-json-v1',
-        chunks: chunks.length,
+        format: 'chunked-json-v3',
+        parts: hashes,
+        chunks: hashes.length,
         updatedAt: stamp,
         updatedBy: fbUid,
         rev: rev,
         session: SESSION_ID,
         by: presName()
       };
-      /* Every save writes its parts under a name of its own, then switches the
-         header to them in one atomic step. Two saves can no longer mix their
-         parts (which is how the cloud copy tore on Oct 29, 2026), and the set
-         before is kept as a fallback copy until the next save. */
-      const setId = rev.replace(/[^A-Za-z0-9]/g, '_');
-      /* Parts go up together, not one after another. Sent in a row, a large
-         workspace (19 parts, ~1.4 s each) took ~27 s, so any other open session
-         saving more often than that always committed first and this save was
-         stale every time: on Dec 1, 2026 a second session's edits never reached
-         the cloud at all. The header switch below still makes it atomic. */
-      /* …but not all at once. Firestore pipelines every write on one connection; 19 parts of ~0.7 MB in
-         flight together (~13 MB) stall that connection, the writes are never acknowledged, and this save,
-         plus every save queued behind it, waits forever while the bar still said "Synced" (Dec 1, 2026:
-         nothing reached the cloud after 12:08). Two at a time keeps it well under the limit and still
-         takes about half as long as one after another. */
-      await cloudPool(chunks.map((part, i) => () => col.doc(STATE_CHUNK_PREFIX + '_' + setId + '_' + i).set({part})), CLOUD_PARALLEL);
-      head.format = 'chunked-json-v2';
-      head.set = setId;
-      let prevHead = null;
+      /* Only pieces the cloud does not already hold are written. "Holds" means: listed by the
+         copy this save goes on top of, and seen by this browser. The transaction below checks
+         the first part again against the copy it actually replaces. */
+      const refs = new Set(liveHead ? [].concat(liveHead.parts || [], liveHead.prevParts || []) : []);
+      const skipped = [], queued = new Set(), jobs = [], wroteNow = [];
+      hashes.forEach((h, i) => {
+        if (queued.has(h)) return; queued.add(h);
+        if (refs.has(h) && cloudParts.has(h) && !forceParts.has(h)){ skipped.push(h); return; }
+        jobs.push(() => col.doc(STATE_PART_PREFIX + '_' + h).set({part: parts[i]}).then(() => { cloudParts.set(h, parts[i]); wroteNow.push(h); }));
+      });
+      await cloudPool(jobs, CLOUD_PARALLEL);
+      let prevHead = null, seenHead = null;
       try{
         await fbDb.runTransaction(async tx => {
           const cur = await tx.get(headRef);
           const cd = cur.exists ? (cur.data() || {}) : null;
+          seenHead = cd;
           if (revOf(cd) !== expected){
             const e = new Error('The cloud copy changed while saving');
             e.syncStale = true;
             throw e;
           }
+          const cdRefs = new Set(cd ? [].concat(cd.parts || [], cd.prevParts || []) : []);
+          const missing = skipped.filter(h => !cdRefs.has(h));
+          if (missing.length){
+            missing.forEach(h => forceParts.add(h));
+            const e = new Error('Pieces to write again');
+            e.syncStale = true;
+            throw e;
+          }
           prevHead = cd;
-          delete head.prevSet; delete head.prevChunks; delete head.prevAt;
-          if (cd && cd.format === 'chunked-json-v2' && cd.set){ head.prevSet = cd.set; head.prevChunks = cd.chunks || 0; head.prevAt = cd.updatedAt || 0; }
+          delete head.prevParts; delete head.prevSet; delete head.prevChunks; delete head.prevAt;
+          if (cd && cd.format === 'chunked-json-v3' && Array.isArray(cd.parts)){ head.prevParts = cd.parts; head.prevAt = cd.updatedAt || 0; }
+          else if (cd && cd.format === 'chunked-json-v2' && cd.set){ head.prevSet = cd.set; head.prevChunks = cd.chunks || 0; head.prevAt = cd.updatedAt || 0; }
           tx.set(headRef, head);
         });
       }catch(err){
-        cloudDropSet(col, setId, chunks.length);
+        /* Pieces written for a save that did not land are removed again, unless the copy that won names them
+           too, so busy moments don't leave unused pieces behind (each one costs storage, and every full read). */
+        if (seenHead && wroteNow.length){
+          const keep = new Set([].concat(seenHead.parts || [], seenHead.prevParts || []));
+          wroteNow.filter(h => !keep.has(h)).forEach(h => { cloudParts.delete(h); col.doc(STATE_PART_PREFIX + '_' + h).delete().catch(() => {}); });
+        }
         if (err && (err.syncStale || err.code === 'aborted' || err.code === 'failed-precondition')) continue;
         throw err;
       }
-      /* the set before the fallback is no longer needed */
-      if (prevHead && prevHead.prevSet && prevHead.prevSet !== setId) cloudDropSet(col, prevHead.prevSet, prevHead.prevChunks || 0);
+      forceParts.clear();
+      /* Pieces that only the copy two saves back used are no longer needed. */
+      if (prevHead){
+        if (Array.isArray(prevHead.prevParts)){
+          const live = new Set([].concat(head.parts, prevHead.parts || []));
+          Array.from(new Set(prevHead.prevParts)).filter(h => !live.has(h)).forEach(h => col.doc(STATE_PART_PREFIX + '_' + h).delete().catch(() => {}));
+        }
+        /* older formats: the set before the fallback (or the fallback, once it is replaced) */
+        if (prevHead.prevSet && prevHead.prevSet !== head.prevSet) cloudDropSet(col, prevHead.prevSet, prevHead.prevChunks || 0);
+        if (prevHead.format === 'chunked-json-v1' && !head.prevSet) for (let i = 0; i < (prevHead.chunks || 0); i++) col.doc(STATE_CHUNK_PREFIX + i).delete().catch(() => {});
+      }
+      cloudPartsKeep(head);
       cloudBaseStamp = stamp;
       cloudBaseRev = rev;
       wrote = true;
@@ -11786,6 +11849,27 @@ async function cloudLoadState(){
   if (!headSnap.exists) return {status:'empty'};
   const head = headSnap.data() || {};
   const meta = {rev: revOf(head), by: head.by || '', session: head.session || ''};
+  if (head.format === 'chunked-json-v3'){
+    const readParts = async hs => {
+      if (!Array.isArray(hs) || !hs.length) return null;
+      const need = Array.from(new Set(hs)).filter(h => !cloudParts.has(h)), got = new Map();
+      const snaps = await Promise.all(need.map(h => col.doc(STATE_PART_PREFIX + '_' + h).get()));
+      snaps.forEach((sn, i) => { if (sn.exists) got.set(need[i], (sn.data() || {}).part || ''); });
+      if (got.size < need.length) return null;
+      got.forEach((v, h) => cloudParts.set(h, v));
+      try{ return JSON.parse(hs.map(h => cloudParts.get(h)).join('')); }catch(e){ return null; }
+    };
+    let parsed = await readParts(head.parts), stamp = head.updatedAt || 0;
+    if (!parsed && head.prevParts){ parsed = await readParts(head.prevParts); stamp = head.prevAt || 0; }
+    if (!parsed && head.prevSet){
+      const snaps = await Promise.all(Array.from({length: head.prevChunks || 0}, (_, i) => col.doc(STATE_CHUNK_PREFIX + '_' + head.prevSet + '_' + i).get()));
+      if (snaps.length && snaps.every(sn => sn.exists)){ try{ parsed = JSON.parse(snaps.map(sn => (sn.data() || {}).part || '').join('')); stamp = head.prevAt || 0; }catch(e){} }
+    }
+    if (!parsed) return Object.assign({status:'torn'}, meta);
+    cloudPartsKeep(head);
+    if (typeof parsed.updatedAt !== 'number' && stamp) parsed.updatedAt = stamp;
+    return Object.assign({status:'ok', data:parsed, stamp:(stamp || parsed.updatedAt || 0)}, meta);
+  }
   if (head.format !== 'chunked-json-v1' && head.format !== 'chunked-json-v2'){
     return Object.assign({status:'ok', data:head, stamp:(head.updatedAt || 0)}, meta);   /* legacy structured copy */
   }
