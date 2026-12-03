@@ -217,6 +217,22 @@ function drawTable(h, cfg, d){
     (cfg.totals ? '<tfoot><tr>' + cols.map((k, i) => '<td' + (isNum(k) ? ' class="n"' : '') + '>' + (i === 0 ? 'Totals' : isNum(k) ? esc(fmtVal(k, totalOf(d, k), cfg.cur)) : '') + '</td>').join('') + '</tr></tfoot>' : '') + '</table></div>';
 }
 
+/* Donuts (and gauges, funnels) size themselves to the box they're in: never cut off, never a scrollbar,
+   the legend beside them while there's room, the donut alone in a very small box. */
+const donutRO = typeof ResizeObserver === 'function' ? new ResizeObserver(es => es.forEach(e => fitDonut(e.target))) : null;
+function fitDonut(el){
+  if (!el || !el.isConnected){ if (el && donutRO) donutRO.unobserve(el); return; }
+  if (document.body.classList.contains('rp-resizing') && !el.closest('.resizing')) return;
+  const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+  const ul = el.querySelector('ul'), legend = ul && ul.children.length;
+  const tiny = legend && w < 230;
+  el.classList.toggle('tiny', !!tiny);
+  const room = legend && !tiny ? w * 0.46 : w * 0.9;
+  const dz = Math.max(64, Math.min(200, room, h - 6));
+  el.style.setProperty('--dz', Math.round(dz) + 'px');
+  el.style.setProperty('--dzf', Math.max(13, Math.min(22, Math.round(dz / 8))));
+}
+function watchDonuts(h){ h.querySelectorAll('.aam-donut').forEach(d => { fitDonut(d); if (donutRO) donutRO.observe(d); }); }
 /* ---------- the widget ---------- */
 function render(h, ctx, it, D){
   const cfg = it.cfg || {};
@@ -225,7 +241,8 @@ function render(h, ctx, it, D){
   const store = D.aa && D.aa.months || {};
   const sig = sigOf(cfg);
   let d = m && store[m] && store[m][sig], pd = pm && store[pm] && store[pm][sig];
-  const draw = data => {
+  const draw = data => { const r = draw0(data); try{ watchDonuts(h); }catch(e){} return r; };
+  const draw0 = data => {
     try{
       const t = cfg.wt, ch = cfg.ch;
       if (t === 'stat') return drawStat(h, cfg, data, pd);
@@ -269,7 +286,7 @@ if (!document.getElementById('aamStyle')){
     '.aam-stat{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}.aam-big{font:600 clamp(28px,4.4vw,56px)/1 Geist,Inter,sans-serif;color:#4a4d51;letter-spacing:-.02em}' +
     '.aam-d{font:600 12px Inter,sans-serif;padding:2px 7px;border-radius:999px}.aam-d.up{color:#0f7a58;background:#e4f5ee}.aam-d.down{color:#b3261e;background:#fbe9e7}.aam-d.flat{color:#6b7177;background:#eef0f2}' +
     '.aam-chart{width:100%;flex:1;min-height:140px}.aam-leg{display:flex;gap:14px;justify-content:center;font-size:11.5px;color:#55595e;margin-top:4px}.aam-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}' +
-    '.aam-donut{flex:1;display:flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap;min-height:0}.aam-donut-c{position:relative;width:min(200px,44%);aspect-ratio:1;flex:none}.aam-donut-c svg{width:100%;height:100%}' +
+    '.aam-donut{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(12px,4%,28px);flex-wrap:nowrap;min-height:0;overflow:hidden}.aam-donut-c{position:relative;width:var(--dz,min(200px,44%));aspect-ratio:1;flex:none}.aam-donut ul{max-height:100%;overflow:auto;min-width:0 !important;flex:0 1 auto}.aam-donut li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.aam-donut.tiny ul{display:none}.aam-donut-c b{font-size:calc(var(--dzf,22) * 1px) !important}.aam-donut-c svg{width:100%;height:100%}' +
     '.aam-donut-c>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.aam-donut-c b{font:600 22px Geist,Inter,sans-serif;color:#4a4d51}.aam-donut-c small{font-size:11px;color:#8B9096}' +
     '.aam-donut ul{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:12.5px;min-width:150px}.aam-donut li{display:flex;align-items:center;gap:8px}.aam-donut li i{width:10px;height:10px;border-radius:50%;flex:none}.aam-donut li span{flex:1;color:#55595e}.aam-donut li b{font-weight:600}.aam-donut li em{font-style:normal;color:#8B9096;font-size:11px}' +
     '.aam-funnel{width:min(240px,46%);height:auto}' +

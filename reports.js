@@ -226,6 +226,10 @@ function styles(){
 .rp-rz.e::after{top:30%;bottom:30%;left:4px;width:4px;} .rp-rz.s::after{left:30%;right:30%;top:4px;height:4px;}
 .rp-rz:hover::after,.rp-w.resizing .rp-rz::after{opacity:1;}
 .rp-w.resizing{box-shadow:0 0 0 2px var(--a-brand),0 18px 40px -18px rgba(20,28,36,.35);transition:none;}
+.rp-grid.free > .rp-w{contain:layout style}
+body.rp-resizing .rp-grid.free > .rp-w:not(.resizing) [data-body],body.rp-moving .rp-grid.free > .rp-w:not(.moving) [data-body]{pointer-events:none}
+.rp-fltb{position:absolute;left:14px;bottom:10px;z-index:4;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 60px);font:600 10.5px var(--ui,Inter,sans-serif);color:#5b6670;background:rgba(244,245,247,.92);border:1px solid #e6e8eb;border-radius:999px;padding:3px 9px 3px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;backdrop-filter:blur(4px)}
+.rp-fltb svg{flex:none;color:#E87722}
 .rp-ib select{appearance:none;-webkit-appearance:none;border:0 !important;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2366717a' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0 center !important;font:inherit;color:inherit;padding:0 14px 0 0 !important;margin:0;height:auto !important;min-height:0 !important;line-height:inherit;box-shadow:none !important;border-radius:0 !important;cursor:pointer;outline:0;width:auto !important}
 .rp-ib:has(select){padding-right:8px}
 .rp-grid.free.rp-guides{background-image:repeating-linear-gradient(90deg,rgba(232,119,33,.055) 0,rgba(232,119,33,.055) calc((100% - 192px) / 12),transparent calc((100% - 192px) / 12),transparent calc((100% - 192px) / 12 + 16px));background-size:calc(100% + 16px) 100%;}
@@ -4719,21 +4723,35 @@ function renderBoard(root, o){
     return bottom;
   }
   const mobile = () => window.matchMedia && window.matchMedia('(max-width:760px)').matches;
-  function place(el, it){
+  /* Only what changed is written: a style write on 60 widgets per frame was most of the lag when resizing. */
+  function place(el, it, L){
     if (!el) return;
+    const py = isPaged() ? (L || pageLayout()).off[pageOfY((L || pageLayout()).st, it.y || 0)] : 0;
+    const key = it.x + '|' + it.cols + '|' + it.y + '|' + it.h + '|' + py;
+    if (el._pk === key) return;
+    el._pk = key;
     el.style.setProperty('--x', it.x); el.style.setProperty('--c', it.cols); el.style.setProperty('--y', it.y); el.style.setProperty('--h', it.h);
-    if (isPaged()){ const L = pageLayout(); el.style.setProperty('--py', L.off[pageOfY(L.st, it.y || 0)]); } else el.style.setProperty('--py', 0);
+    el.style.setProperty('--py', py);
   }
   const setGridH = () => {
     const sb = drawSheets();
     grid.style.height = items.length ? (Math.max(sb, ...items.map(i => i.y + i.h)) + 4) + 'px' : '';
   };
-  function layoutAll(){ items.forEach(it => place(elOf(it), it)); setGridH(); }
+  function layoutAll(){ const L = isPaged() ? pageLayout() : null; const byId = {}; grid.querySelectorAll(':scope > .rp-w').forEach(e => { byId[e.dataset.id] = e; }); items.forEach(it => place(byId[it.id], it, L)); setGridH(); }
   /* A cover page fills its whole page, unless someone has sized it by hand (hm). */
+  /* The cover and the SEO keyword report fill the rest of their page (under the page title), unless sized by hand (hm). */
+  const PAGE_FILL = {cover: 1, kw_public: 1};
   function fitCovers(){
     if (!isPaged()) return;
     const full = Math.floor((minPageH() - PG_HEAD - PG_FOOT) / SNAP) * SNAP;
-    items.forEach(it => { if (it.type === 'cover' && !it.hm && full > 300 && it.h !== full){ it.h = full; it.cols = 12; it.x = 0; it.size = 'xl'; } });
+    if (full <= 300) return;
+    const st = pageStarts();
+    items.forEach(it => {
+      if (!PAGE_FILL[it.type] || it.hm) return;
+      const top = st[pageOfY(st, it.y || 0)] || 0, off = Math.max(0, (it.y || 0) - top);
+      const h = Math.max(300, Math.floor((full - off) / SNAP) * SNAP);
+      if (it.h !== h || it.cols !== 12){ it.h = h; it.cols = 12; it.x = 0; it.size = 'xl'; }
+    });
   }
   function ensureLayout(){
     fitCovers();
@@ -4804,7 +4822,9 @@ function renderBoard(root, o){
       el.style.setProperty('--s', s.toFixed(3)); el.style.setProperty('--t', t.toFixed(3));
     };
     set();
-    const ro = new ResizeObserver(() => { if (!el.isConnected){ ro.disconnect(); return; } set(); });
+    el.addEventListener('rp-rescale', set);
+    /* while the widget is being resized its contents keep their scale; it settles once, on release */
+    const ro = new ResizeObserver(() => { if (!el.isConnected){ ro.disconnect(); return; } if (el.classList.contains('resizing')) return; set(); });
     ro.observe(el);
   }
 
@@ -4840,6 +4860,8 @@ function renderBoard(root, o){
       (o.editable ? '<div class="rp-rz e" data-rz="e" title="Drag to change the width"></div><div class="rp-rz s" data-rz="s" title="Drag to change the height (double-click: fit)"></div>' +
         '<div class="rp-rz se" data-rz="se" title="Drag to resize (double-click: fit height)">' + glyph('resize', 12) + '</div>' : '');
     const body = el.querySelector('[data-body]');
+    const fsum = window.EDGE_wfilter && it.cfg && it.cfg.flt ? EDGE_wfilter.summary(it.cfg.flt) : '';
+    if (fsum){ const fb = document.createElement('span'); fb.className = 'rp-fltb'; fb.title = 'This widget is filtered: ' + fsum; fb.innerHTML = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' + esc(fsum.length > 42 ? fsum.slice(0, 40) + '…' : fsum); el.appendChild(fb); el.classList.add('has-flt'); }
     watchScale(el, it, def);
 
     /* data */
@@ -4860,7 +4882,9 @@ function renderBoard(root, o){
       if (needs.length && !def.soft && errs.length){ body.innerHTML = '<div class="rp-err">' + esc(errs[0].message || String(errs[0])) + '</div>'; return; }
       if (needs.length && def.soft && errs.length === needs.length){ body.innerHTML = '<div class="rp-err">' + esc(errs[0].message || String(errs[0])) + '</div>'; return; }
       body.innerHTML = '';
-      try{ def.render(body, ctx, it, D); }
+      /* the widget's own filter (widget-filters.js): it sees only the rows it was narrowed to */
+      const DD = window.EDGE_wfilter ? EDGE_wfilter.apply(it, D) : D;
+      try{ def.render(body, ctx, it, DD); }
       catch(err){ console.warn('widget', it.type, err); body.innerHTML = '<div class="rp-err">This widget couldn’t draw: ' + esc(err.message) + '</div>'; }
       if (it.h || free) body.querySelectorAll('.aiv-scroll').forEach(x => { x.style.maxHeight = 'none'; });
       body.querySelectorAll(':scope > .rp-err').forEach(er => { if (er.querySelector('.rp-retry')) return; er.insertAdjacentHTML('beforeend', ' <button type="button" class="rp-retry">Try again</button>'); er.querySelector('.rp-retry').addEventListener('click', ev => { ev.stopPropagation(); body.innerHTML = '<div class="rp-load"><span class="aiv-spin"></span></div>'; load(); }); });
@@ -5016,10 +5040,12 @@ function renderBoard(root, o){
       });
     };
     let numT = 0;
-    const numsSoon = () => { clearTimeout(numT); numT = setTimeout(() => { if (grid.isConnected){ if (aa) decorate(); fitNums(); } }, 120); };
+    const busy = () => document.body.classList.contains('rp-resizing') || document.body.classList.contains('rp-moving');
+    const numsSoon = () => { clearTimeout(numT); numT = setTimeout(() => { if (!grid.isConnected) return; if (busy()) return numsSoon(); if (aa) decorate(); fitNums(); }, 160); };
     new MutationObserver(numsSoon).observe(grid, {childList: true, subtree: true});
     if (window.ResizeObserver) new ResizeObserver(numsSoon).observe(grid);
-    new MutationObserver(() => { clearTimeout(fitT); fitT = setTimeout(() => { if (grid.isConnected) fitPass(); }, 700); }).observe(grid, {childList: true, subtree: true});
+    const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(() => { if (!grid.isConnected) return; if (busy()) return fitSoon(); fitPass(); }, 700); };
+    new MutationObserver(fitSoon).observe(grid, {childList: true, subtree: true});
     setTimeout(() => { if (grid.isConnected) fitPass(); }, 900);
   }
 
@@ -5053,7 +5079,8 @@ function renderBoard(root, o){
         items.forEach((x, i) => { if (x !== it){ x.x = snap[i].x; x.y = snap[i].y; } });
         it.x = tx; it.y = ty;
         compact(items, it);
-        items.forEach(x => { if (x !== it) place(elOf(x), x); });
+        const L = isPaged() ? pageLayout() : null; const byId = {}; grid.querySelectorAll(':scope > .rp-w').forEach(e => { byId[e.dataset.id] = e; });
+        items.forEach(x => { if (x !== it) place(byId[x.id], x, L); });
         place(ph, it); setGridH();
       }
       autoScroll(ev);
@@ -5146,10 +5173,11 @@ function renderBoard(root, o){
       if (ph){ ph.remove(); ph = null; }
       /* drop the pixel size: the transition carries it into the snapped size */
       el.classList.add('rp-settling'); el.style.width = ''; el.style.height = '';
+      setTimeout(() => { try{ el.dispatchEvent(new Event('rp-rescale')); }catch(e){} }, 340);
       setTimeout(() => el.classList.remove('rp-settling'), 320);
       el.classList.remove('resizing'); document.body.classList.remove('rp-resizing'); badge.remove();
       if (!moved || (it.cols === c0 && it.h === h0)) return;
-      if (it.type === 'cover') it.hm = 1;
+      if (it.type === 'cover' || it.type === 'kw_public') it.hm = 1;
       const near = Object.keys(SIZE_COLS).find(k => SIZE_COLS[k] === it.cols);
       it.size = near || (it.cols <= 3 ? 's' : it.cols <= 4 ? 'm' : it.cols <= 8 ? 'l' : 'xl');
       compact(items, null); items.sort(byPos); layoutAll(); commit();

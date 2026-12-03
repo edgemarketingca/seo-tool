@@ -38,6 +38,7 @@ const I = {
   metrics: SVG('<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>'), text: '<b style="font:600 15px Georgia,serif;letter-spacing:-.02em">Aa</b>',
   image: SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>'),
   eye: SVG('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  pencil: SVG('<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/>'), check: SVG('<path d="m5 12 5 5L20 7"/>'), chev: SVG('<path d="m9 6 6 6-6 6"/>'),
   minus: SVG('<path d="M5 12h14"/>'), expand: SVG('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), copy: SVG('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>')
 };
 const VIZ = {
@@ -206,11 +207,12 @@ function draw(v, c, ctx, R, mode){
     '<div class="aab-bar"><span class="aab-live"><i></i>Live data</span><button type="button" class="aab-ib" data-undo title="Undo (Ctrl+Z)"' + (ED.undo.length ? '' : ' disabled') + '>' + I.undo + '</button><button type="button" class="aab-ib" data-redo title="Redo"' + (ED.redo.length ? '' : ' disabled') + '>' + I.redo + '</button>' +
       '<span style="flex:1"></span><button type="button" class="aab-b ghost" data-setup>' + I.grid + 'Page Setup</button><button type="button" class="aab-b ghost" data-tpls>' + I.copy + 'Templates</button>' +
       '<div class="aab-dd"><button type="button" class="aab-b ghost" data-per>' + I.cal + esc(plabel(per)) + ' <span class="car">▾</span></button></div>' +
-      '<button type="button" class="aab-b ghost" data-prev>' + I.play + (ED.preview ? 'Edit' : 'Preview') + '</button><span class="aab-saved" data-saved>' + I.cloud + 'Auto saved</span>' + (ED.preview ? '' : '<button type="button" class="aab-b ghost aab-libt' + (libOpen() ? ' on' : '') + '" data-libt title="Show or hide the widget panel">' + I.metrics + 'Widgets</button>') + '</div>' +
+      (ED.preview ? '<button type="button" class="aab-b dark aab-editb" data-prev>' + I.pencil + 'Edit</button>' : '<button type="button" class="aab-b ghost" data-prev>' + I.play + 'Preview</button><button type="button" class="aab-b dark aab-saveb" data-save title="Save the report and see it as the client will">' + I.check + 'Save</button>') + '<span class="aab-saved" data-saved>' + I.cloud + 'Auto saved</span>' + (ED.preview ? '' : '<button type="button" class="aab-b ghost aab-libt' + (libOpen() ? ' on' : '') + '" data-libt title="Show or hide the widget panel">' + I.metrics + 'Widgets</button>') + '</div>' +
     '<div class="aab-body' + (!ED.preview && libOpen() ? ' has-lib' : '') + '" data-design' + (ED.tab === 'design' ? '' : ' hidden') + '><aside class="aab-pages"><div class="aab-ph"><b>Pages</b><button type="button" class="aab-b small" data-addpage>' + I.plus + 'Add</button></div><div class="aab-pl" data-pages></div></aside>' +
       '<div class="aab-canvas" data-canvas><div class="aab-panel" data-panel></div><div class="aab-sheet" data-sheet style="--z:' + ED.zoom + '"><div class="aab-shead">' + (L.agencyLogo ? '<img alt="EDGE" src="' + esc(L.agencyLogo) + '" onerror="this.remove()">' : '<b>EDGE</b>') +
         '<div><div>' + esc(c.name) + '</div><div data-month></div></div></div><div data-board></div></div></div>' +
       (ED.preview ? '' : '<aside class="aab-lib" data-lib' + (libOpen() ? '' : ' hidden') + '></aside>') + '</div>' +
+    (ED.preview && ED.tab === 'design' ? '<button type="button" class="aab-fab" data-fab title="Edit this report">' + I.pencil + '<span>Edit report</span></button>' : '') +
     '<div class="aab-shares" data-shares' + (ED.tab === 'shares' ? '' : ' hidden') + '></div>' +
     '<div class="aab-zoom"><button type="button" class="aab-ib" data-z="-">' + I.minus + '</button><span data-zl>' + Math.round(ED.zoom * 100) + '%</span><button type="button" class="aab-ib" data-z="+">' + I.plus + '</button><button type="button" class="aab-ib" data-z="fit" title="Fit">' + I.expand + '</button></div>' +
   '</div>';
@@ -398,6 +400,8 @@ function wire(per, periods, plabel){
   v.querySelector('[data-addpage]').addEventListener('click', e => addPage(e.currentTarget));
   v.querySelector('[data-tpls]').addEventListener('click', () => A.openTemplates(c));
   v.querySelector('[data-prev]').addEventListener('click', () => { ED.preview = !ED.preview; re(); });
+  const sv = v.querySelector('[data-save]'); if (sv) sv.addEventListener('click', e => { const b = e.currentTarget; persistDoc(A); ED.preview = true; re(); setTimeout(() => FX().done(ED.v.querySelector('[data-prev]') || b, 'Report saved'), 40); });
+  const fab = v.querySelector('[data-fab]'); if (fab) fab.addEventListener('click', () => { ED.preview = false; re(); });
   const lt = v.querySelector('[data-libt]'); if (lt) lt.addEventListener('click', () => { libOpen(!libOpen()); lt.classList.toggle('on', libOpen()); const a = v.querySelector('[data-lib]'); if (a) a.hidden = !libOpen(); v.querySelector('.aab-body').classList.toggle('has-lib', libOpen()); if (libOpen()) Lib.mount(); });
   v.querySelector('[data-setup]').addEventListener('click', () => {
     const host = v.querySelector('[data-panel]');
@@ -599,10 +603,20 @@ const Lib = {
     /* grouped by source, connected sources first */
     const groups = {}; ks.forEach(k => { const s = sourceOf(k); const g = s ? s.k : '_'; (groups[g] = groups[g] || []).push(k); });
     const order = Object.keys(groups).sort((a, b) => { const sa = SOURCES.find(s => s.k === a), sb = SOURCES.find(s => s.k === b); const ca = sa ? connected(sa, c) : true, cb = sb ? connected(sb, c) : true; return (cb - ca) || SOURCES.indexOf(sa) - SOURCES.indexOf(sb); });
+    /* groups fold; the open ones are remembered (searching opens them all) */
+    let open; try{ open = JSON.parse(localStorage.getItem('aabLibOpen') || 'null'); }catch(e){ open = null; }
+    if (!Array.isArray(open)) open = order.slice(0, 1);
+    const isOpen = g => !!this.q || order.length === 1 || open.indexOf(g) > -1;
     L.innerHTML = ks.length ? order.map(g => { const s = SOURCES.find(x => x.k === g), off = s && !connected(s, c);
-      return '<div class="aab-lg"><div class="aab-lgh">' + (s ? srcLogo(s, 14) + esc(s.l) : 'Text and media') + (off ? '<em>not connected</em>' : '') + '</div>' +
-        groups[g].map(k => '<button type="button" class="aab-li' + (off ? ' off' : '') + '" draggable="true" data-k="' + k + '" title="' + esc(W[k].d || W[k].t) + '"><span class="aab-vz">' + VIZ[vizOf(k)] + '</span><span class="t">' + esc(W[k].t) + '</span><span class="aab-grip">' + I.drag + '</span></button>').join('') + '</div>'; }).join('')
+      return '<div class="aab-lg' + (isOpen(g) ? ' open' : '') + '" data-g="' + esc(g) + '"><button type="button" class="aab-lgh" data-gh>' + (s ? srcLogo(s, 14) + '<span>' + esc(s.l) + '</span>' : '<span>Text and media</span>') + '<b>' + groups[g].length + '</b>' + (off ? '<em>not connected</em>' : '') + '<i class="aab-chev">' + I.chev + '</i></button><div class="aab-lgi"><div>' +
+        groups[g].map(k => '<button type="button" class="aab-li' + (off ? ' off' : '') + '" draggable="true" data-k="' + k + '" title="' + esc(W[k].d || W[k].t) + '"><span class="aab-vz">' + VIZ[vizOf(k)] + '</span><span class="t">' + esc(W[k].t) + '</span><span class="aab-grip">' + I.drag + '</span></button>').join('') + '</div></div></div>'; }).join('')
       : '<div class="aab-pick-none">Nothing matches.</div>';
+    L.querySelectorAll('[data-gh]').forEach(b => b.addEventListener('click', () => {
+      const box = b.parentNode, g = box.dataset.g, now = !box.classList.contains('open');
+      box.classList.toggle('open', now);
+      open = open.filter(x => x !== g); if (now) open.push(g);
+      try{ localStorage.setItem('aabLibOpen', JSON.stringify(open)); }catch(e){}
+    }));
     L.querySelectorAll('[data-k]').forEach(b => {
       b.addEventListener('click', () => this.add(b.dataset.k));
       b.addEventListener('dragstart', e => { this.dragK = b.dataset.k; b.classList.add('drag'); document.body.classList.add('aab-dragging'); try{ e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'aab:' + b.dataset.k); const g = b.cloneNode(true); g.classList.add('aab-dragimg'); document.body.appendChild(g); e.dataTransfer.setDragImage(g, 20, 18); setTimeout(() => g.remove(), 0); }catch(err){} });
@@ -674,6 +688,55 @@ const Lib = {
     ED.v.querySelectorAll('.rp-w.aab-picked').forEach(x => x.classList.toggle('aab-picked', x.dataset.id === this.sel));
     if (this.sel){ const el = ED.v.querySelector('.rp-w[data-id="' + this.sel + '"]'); if (el) el.classList.add('aab-picked'); }
   },
+  /* ---------- Filter (widget-filters.js): saved in it.cfg.flt ---------- */
+  paintFilter(host, it, def){
+    const F = window.EDGE_wfilter, needs = def.needs || [], ctx = ED.ctx;
+    if (!F || !ctx || !ctx.get) return;
+    const tok = this._ft = {};
+    const lim = n => new Promise(res => { const t = setTimeout(() => res([n, null]), 20000); ctx.get(n).then(v => { clearTimeout(t); res([n, v]); }, () => { clearTimeout(t); res([n, null]); }); });
+    Promise.all(needs.map(lim)).then(rs => {
+      if (this._ft !== tok || !host.isConnected) return;
+      const D = {}; rs.forEach(r => { if (r[1] != null) D[r[0]] = r[1]; });
+      const fs = F.fields(it, D);
+      if (!fs.length){ host.innerHTML = '<p class="aab-lnote">' + (Object.keys(D).length ? 'Nothing to filter in this widget’s data.' : 'Filters appear once this widget’s data has loaded.') + '</p>'; return; }
+      const flt = (it.cfg && it.cfg.flt) || {};
+      const get = k => k.indexOf('aa.') === 0 ? ((flt.aa || {})[k.slice(3)] || []) : flt[k];
+      const cnt = host.parentNode && host.parentNode.querySelector('[data-fltn]'); if (cnt) cnt.textContent = F.active(flt) ? 'on' : '';
+      host.innerHTML = fs.map((x, i) => {
+        if (x.t === 'text') return '<label class="aab-fl"><span>' + esc(x.l) + '</span><input type="text" data-ft="' + esc(x.k) + '" value="' + esc(get(x.k) || '') + '" placeholder="' + esc(x.ph || '') + '">' + (x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</label>';
+        const on = get(x.k) || [], many = x.o.length > 10;
+        return '<div class="aab-fl" data-fs="' + esc(x.k) + '"><span>' + esc(x.l) + (x.paid && x.o.some(v => F.PAID.test(v)) ? '<button type="button" class="aab-fq" data-paid>Paid only (PPC)</button>' : '') + '</span>' +
+          (many ? '<input type="search" class="aab-fsrch" placeholder="Find…" data-fsq>' : '') +
+          '<div class="aab-fchips' + (many ? ' many' : '') + '"><button type="button" data-fv=""' + (on.length ? '' : ' class="on"') + '>All</button>' + x.o.map(v => '<button type="button" data-fv="' + esc(v) + '"' + (on.indexOf(v) > -1 ? ' class="on"' : '') + ' title="' + esc(v) + '">' + esc(v.length > 34 ? v.slice(0, 32) + '…' : v) + '</button>').join('') + '</div>' + (x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</div>';
+      }).join('') + (F.active(flt) ? '<button type="button" class="aab-b aab-fclr" data-fclr>Clear filter</button>' : '');
+      const commit = (k, v) => {
+        remember();
+        const cfg = it.cfg = Object.assign({}, it.cfg), nf = Object.assign({}, cfg.flt || {});
+        if (k.indexOf('aa.') === 0){ nf.aa = Object.assign({}, nf.aa || {}); if (v && v.length) nf.aa[k.slice(3)] = v; else delete nf.aa[k.slice(3)]; if (!Object.keys(nf.aa).length) delete nf.aa; }
+        else if (Array.isArray(v) ? v.length : String(v || '').trim()) nf[k] = v; else delete nf[k];
+        if (Object.keys(nf).length) cfg.flt = nf; else delete cfg.flt;
+        const lb = this.host() && this.host().querySelector('[data-lb]'), top = lb ? lb.scrollTop : 0;
+        saved(); redrawBoard();
+        setTimeout(() => { const lb2 = this.host() && this.host().querySelector('[data-lb]'); if (lb2) lb2.scrollTop = top; const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60);
+      };
+      host.querySelectorAll('[data-fs]').forEach(g => {
+        const k = g.dataset.fs, x = fs.find(y => y.k === k);
+        g.querySelectorAll('[data-fv]').forEach(b => b.addEventListener('click', () => {
+          const v = b.dataset.fv; let cur = (get(k) || []).slice();
+          if (!v) cur = []; else if (cur.indexOf(v) > -1) cur = cur.filter(z => z !== v); else cur.push(v);
+          commit(k, cur);
+        }));
+        const pd = g.querySelector('[data-paid]'); if (pd) pd.addEventListener('click', () => commit(k, x.o.filter(v => F.PAID.test(v))));
+        const q = g.querySelector('[data-fsq]'); if (q) q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); g.querySelectorAll('[data-fv]').forEach(b => { if (b.dataset.fv) b.style.display = !t || b.dataset.fv.toLowerCase().indexOf(t) > -1 ? '' : 'none'; }); });
+      });
+      host.querySelectorAll('[data-ft]').forEach(inp => {
+        let t = 0; const go = () => { clearTimeout(t); if ((get(inp.dataset.ft) || '') !== inp.value.trim()) commit(inp.dataset.ft, inp.value.trim()); };
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); go(); } });
+        inp.addEventListener('change', go);
+      });
+      const clr = host.querySelector('[data-fclr]'); if (clr) clr.addEventListener('click', () => { remember(); it.cfg = Object.assign({}, it.cfg); delete it.cfg.flt; saved(); redrawBoard(); FX().toast('Filter cleared', 'sync'); });
+    });
+  },
   /* ---------- Selected ---------- */
   paintSel(){
     const box = this.host().querySelector('[data-lb]'), A = RA(), W = A.W;
@@ -685,10 +748,12 @@ const Lib = {
     box.innerHTML = '<div class="aab-sh2">' + (s ? srcLogo(s, 22) : '<span class="aab-vz">' + (VIZ[f.now] || VIZ.stat) + '</span>') + '<div><b>' + esc(title) + '</b><small>' + esc(s ? s.l : it.type === 'aa' ? 'Imported from AgencyAnalytics' : 'Text and media') + '</small></div></div>' +
       '<div class="aab-pp-l">Format</div><div class="aab-fmt">' + VIZ_ALL.map(v => { const ok = f.list.indexOf(v) > -1; return '<button type="button" data-v="' + v + '" class="' + (v === f.now ? 'on' : '') + '"' + (ok ? '' : ' disabled') + ' title="' + esc(ok ? name(v) : VIZ_NAME[v] + ' doesn’t fit this widget’s data') + '">' + VIZ[v] + '<small>' + VIZ_NAME[v] + '</small></button>'; }).join('') + '</div>' +
       (f.list.length < 2 ? '<p class="aab-lnote">This widget comes in one format.</p>' : '') +
+      ((def.needs || []).length && window.EDGE_wfilter ? '<div class="aab-pp-l">Filter <span class="aab-fltn" data-fltn></span></div><div class="aab-flt" data-flt><div class="aab-lnote"><span class="aiv-spin"></span> Reading what this widget can be filtered by…</div></div>' : '') +
       '<div class="aab-pp-l">Width</div><div class="aab-lk sz">' + sizes.map(z => '<button type="button" data-z="' + z[2] + '"' + (it.cols === z[2] ? ' class="on"' : '') + '>' + z[1] + '</button>').join('') + '</div>' +
-      '<div class="aab-pp-l">Height</div><div class="aab-lk sz"><button type="button" data-fit>Fit to content</button>' + (it.type === 'cover' ? '<button type="button" data-fullp>Full page</button>' : '') + '</div>' +
+      '<div class="aab-pp-l">Height</div><div class="aab-lk sz"><button type="button" data-fit>Fit to content</button>' + (it.type === 'cover' || it.type === 'kw_public' ? '<button type="button" data-fullp>Full page</button>' : '') + '</div>' +
       (def.d ? '<div class="aab-pp-l">About</div><p class="aab-lnote">' + esc(def.d) + '</p>' : '') +
       '<div class="aab-lacts"><button type="button" class="aab-b" data-ren>Rename' + (def.form ? ' / edit' : '') + '</button><button type="button" class="aab-b" data-dup>' + I.copy + 'Duplicate</button><button type="button" class="aab-b bad" data-del>Remove</button></div>';
+    if (box.querySelector('[data-flt]')) this.paintFilter(box.querySelector('[data-flt]'), it, def);
     box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { if (!b.disabled && setFormat(it, b.dataset.v)){ FX().toast('Now showing as ' + VIZ_NAME[b.dataset.v].toLowerCase(), 'ok'); setTimeout(() => { this.mount(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60); } }));
     box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.z; if (it.cols === n) return; remember(); it.cols = n; it.size = sizes.find(z => z[2] === n)[0]; it.x = Math.min(it.x || 0, 12 - n); saved(); redrawBoard(); this.mount(); }));
     const el = () => ED.v.querySelector('.rp-w[data-id="' + it.id + '"]');
@@ -770,6 +835,46 @@ body.aab-dragging .aab-sheet{outline:2px dashed rgba(23,22,20,.12);outline-offse
 .aab .rp.editing .rp-w .rp-acts .rp-ib:has(select){display:none !important}
 .aab .rp.editing .rp-w.nar .rp-acts [data-fit]{display:none !important}
 body.rp-moving .aab .rp-acts,body.rp-resizing .aab .rp-acts{opacity:0 !important}
+
+/* the editor uses the whole width of the window */
+html body.aab-on:not(#_p1):not(#_p2) #seoStage > .panels{max-width:none !important;margin-left:0 !important;margin-right:0 !important;padding-left:20px !important;padding-right:20px !important}
+/* wider panel, wrapped source chips, folding groups, cards in columns when there's room */
+.aab-body.has-lib{grid-template-columns:200px minmax(0,1fr) clamp(320px,26vw,520px) !important}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-ls input{border:0 !important;box-shadow:none !important;background:transparent !important;padding:0 !important;height:34px !important;border-radius:0 !important;outline:0 !important}
+.aab-lsrc{flex-wrap:wrap;overflow:visible !important;margin:10px 0 2px !important;padding:0 !important}
+.aab-lg{margin-top:8px;border:1px solid var(--ln2);border-radius:12px;background:#fff;overflow:hidden}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-lgh{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:10px 12px;border:0;background:#fbfbfc;cursor:pointer;font:600 11px inherit;font-family:inherit;letter-spacing:.05em;text-transform:uppercase;color:var(--ink2);text-align:left;border-radius:0;box-shadow:none;height:auto}
+.aab-lgh span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aab-lgh b{font-weight:600;letter-spacing:0;color:var(--ink3);background:#fff;border:1px solid var(--ln);border-radius:999px;padding:1px 7px;font-size:10.5px}
+.aab-lgh em{margin-left:0 !important}
+.aab-chev{display:grid;place-items:center;transition:transform .22s cubic-bezier(.2,.8,.2,1);color:var(--ink3)}
+.aab-lg.open .aab-chev{transform:rotate(90deg)}
+.aab-lgi{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1)}
+.aab-lg.open .aab-lgi{grid-template-rows:1fr}
+.aab-lgi > div{min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 6px;padding:0 6px}
+.aab-lg.open .aab-lgi > div{padding:6px}
+/* filter controls */
+.aab-fltn{font-size:10px;color:#E87722;letter-spacing:0;text-transform:none;margin-left:4px}
+.aab-flt{display:flex;flex-direction:column;gap:12px}
+.aab-fl{display:flex;flex-direction:column;gap:6px}
+.aab-fl > span{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--ink2)}
+.aab-fl small{font-size:11px;color:var(--ink3);line-height:1.45}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-fl input{height:34px !important;border:1px solid var(--ln) !important;border-radius:9px !important;padding:0 10px !important;font:inherit !important;font-size:12.5px !important;background:#fff !important;box-shadow:none !important;color:var(--ink) !important;width:100% !important}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-fl input:focus{border-color:#bfc4c9 !important;box-shadow:0 0 0 3px rgba(23,22,20,.06) !important}
+.aab-fchips{display:flex;flex-wrap:wrap;gap:5px}
+.aab-fchips.many{max-height:150px;overflow:auto;padding:2px}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-fchips button{border:1px solid var(--ln);background:#fff;border-radius:999px;padding:4px 10px;font:500 11.5px inherit;font-family:inherit;color:var(--ink2);cursor:pointer;height:auto;min-height:0;box-shadow:none;transition:background .15s,border-color .15s,color .15s;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-fchips button.on{background:#171614;border-color:#171614;color:#fff}
+html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-fq{border:0;background:#FFF1E6;color:#C35A10;border-radius:999px;padding:3px 9px;font:600 10.5px inherit;font-family:inherit;cursor:pointer;height:auto;box-shadow:none}
+.aab-fclr{align-self:flex-start}
+/* save / edit */
+.aab-saveb,.aab-editb{gap:6px}
+.aab-saveb{animation:aabPop .3s cubic-bezier(.2,.9,.3,1.3)}
+.aab-fab{position:fixed;right:34px;bottom:104px;z-index:1500;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 18px 12px 14px;background:#171614;color:#fff;font:600 13px Geist,Inter,sans-serif;cursor:pointer;box-shadow:0 18px 40px -16px rgba(0,0,0,.55),0 0 0 4px rgba(255,255,255,.7);animation:aabFab .45s cubic-bezier(.2,.9,.3,1.25) both;transition:transform .18s,box-shadow .18s}
+.aab-fab:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 22px 46px -16px rgba(0,0,0,.6),0 0 0 4px rgba(255,255,255,.8)}
+.aab-fab svg{width:16px;height:16px}
+@keyframes aabFab{from{opacity:0;transform:translateY(16px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes aabPop{from{transform:scale(.92);opacity:.4}to{transform:none;opacity:1}}
 .rp-w.aab-picked{box-shadow:0 0 0 2px #171614,0 14px 34px -22px rgba(0,0,0,.35) !important}
 .aab:not(.preview) .rp.editing .rp-w{cursor:pointer}
 @media (max-width:1180px){.aab-body.has-lib{grid-template-columns:minmax(0,1fr) 280px !important}.aab-body.has-lib .aab-pages{display:none}}
