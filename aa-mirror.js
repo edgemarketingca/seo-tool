@@ -116,17 +116,24 @@ function head(cfg, total){
   return '<div class="aam-h">' + (cfg.logo !== false ? logoImg(cfg.p) : '') + '<span class="aam-t">' + esc(cfg.title || label((cfg.f || []).filter(x => x !== 'date' && x !== 'field_status')[0])) + '</span>' +
     (total != null ? '<b class="aam-tot">' + esc(total) + '</b>' : '') + '</div>';
 }
-function deltaHtml(cur, prev, k){
-  if (cur == null || prev == null || !prev) return '';
-  const p = (cur - prev) / Math.abs(prev) * 100;
+/* The change from the month before, only when the AgencyAnalytics report showed it ("Date comparison"), as it showed it: a percentage or the difference. */
+function deltaHtml(cur, prev, k, cfg){
+  const mode = cfg && cfg.cmp;
+  if (!mode || cur == null || prev == null) return '';
+  const diff = cur - prev, better = /^(cost_per|avg_cpc|cost$|unsubscribed|lost|abandoned)/.test(k) ? diff < 0 : diff > 0;
+  if (mode === 'abs'){
+    if (Math.abs(diff) < 1e-9) return '<span class="aam-d flat">0</span>';
+    return '<span class="aam-d ' + (better ? 'up' : 'down') + '">' + (diff > 0 ? '▲ ' : '▼ ') + esc(fmtVal(k, Math.abs(diff), cfg.cur)) + '</span>';
+  }
+  if (!prev) return '';
+  const p = diff / Math.abs(prev) * 100;
   if (!isFinite(p) || Math.abs(p) < 0.05) return '<span class="aam-d flat">0%</span>';
-  const better = /^(cost_per|avg_cpc|cost$|unsubscribed|lost|abandoned)/.test(k) ? p < 0 : p > 0;
   return '<span class="aam-d ' + (better ? 'up' : 'down') + '">' + (p > 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0) + '%</span>';
 }
 function drawStat(h, cfg, d, pd){
   const k = cfg.metric || (cfg.f || []).filter(x => x !== 'date' && x !== 'field_status' && !/_id$/.test(x)).pop();
   const v = totalOf(d, k);
-  h.innerHTML = head(cfg) + '<div class="aam-stat"><div class="aam-big">' + (v == null ? '—' : esc(fmtVal(k, v, cfg.cur))) + '</div>' + deltaHtml(v, totalOf(pd, k), k) + '</div>';
+  h.innerHTML = head(cfg) + '<div class="aam-stat"><div class="aam-big">' + (v == null ? '—' : esc(fmtVal(k, v, cfg.cur))) + '</div>' + deltaHtml(v, totalOf(pd, k), k, cfg) + '</div>';
 }
 function seriesByDate(d, k){ const m = {}; (d && d.rows || []).forEach(r => { const day = String(r.date || '').slice(0, 10); if (day) m[day] = (m[day] || 0) + num(r[k]); }); return m; }
 /* Line, area or column chart: one series per metric, AgencyAnalytics' colours (the first black). */
@@ -246,7 +253,7 @@ function render(h, ctx, it, D){
   }
 }
 W.aa = {g: 'content', t: 'AgencyAnalytics widget', d: 'A widget imported from AgencyAnalytics, drawn the way AgencyAnalytics draws it, with the numbers it showed (kept by month).',
-  size: 's', needs: ['aa'], soft: true, plain: true, hidden: true, render};
+  size: 's', needs: ['aa'], soft: true, plain: true, ownHead: true, hidden: true, render};
 
 /* ---------- styles ---------- */
 if (!document.getElementById('aamStyle')){
@@ -316,12 +323,15 @@ const ROW = 80, GAP = 16;
 const KEEP_KEYS = {'widget.params.fields': 'f', 'widget.params.dimension': 'dim', 'widget.params.limit': 'lim', 'widget.params.sortDirection': 'sd',
   'widget.attributes.chart.type': 'ch', 'widget.attributes.title': 'title', 'widget.attributes.selectedMetric': 'metric', 'widget.attributes.selectedMetrics': 'metrics',
   'widget.attributes.showLogo': 'logo', 'widget.attributes.chart.pie.showPercentage': 'pct', 'widget.attributes.table.showTotals': 'totals'};
-function aaCfg(w){
+function aaCfg(w, doc){
   const s = w.s || {}, cfg = {p: w.provider, a: w.asset, wt: w.type};
+  if (doc && doc.dateComparison) cfg.cmp = doc.comparisonType === 'absolute' ? 'abs' : 'pct';
   Object.keys(KEEP_KEYS).forEach(k => { if (s[k] != null && s[k] !== '') cfg[KEEP_KEYS[k]] = s[k]; });
   const sm = s['widget.params.sortMetric'] === 'selected_metric' ? s['widget.attributes.selectedMetric'] : s['widget.params.sortMetric'];
   if (sm) cfg.sm = sm;
   if (cfg.lim != null) cfg.lim = Number(cfg.lim) || cfg.lim;
+  /* An untitled AgencyAnalytics widget is headed by its metric's name. */
+  if (!cfg.title) cfg.title = label(cfg.metric || (cfg.f || []).filter(x => x !== 'date' && x !== 'field_status' && x !== cfg.dim && !/_id$|^id$/.test(x)).pop() || cfg.dim || '');
   return cfg;
 }
 /* Embeds of EDGE's own pages become the native widget they showed. */
@@ -331,12 +341,21 @@ function embedItem(w){
   if (/seo\.edgemarketing\.ca\/ai-report\.html/.test(url)) return ['kpi-visits', 'kpi-conv', 'kpi-gimpr', 'conv-types', 'visits-3m', 'pages'].filter(id => W['aivr_' + id]).map(id => ({type: 'aivr_' + id, ai: true, kpi: /^kpi-/.test(id)}));
   return [{type: 'embed', cfg: {url, title: s['widget.attributes.title'] || ''}}];
 }
+/* AgencyAnalytics titles hold tokens it fills in when it draws the page: {{sectionName}}, {{reportName}}, {{reportDate}}. */
+function titleText(w, sec, doc){
+  const s = w.s || {}, type = String(s['widget.attributes.title.type'] || '');
+  const raw = String(s['widget.attributes.title'] || '');
+  const fill = t => t.replace(/\{\{\s*sectionName\s*\}\}?/gi, sec.name || '').replace(/\{\{\s*reportName\s*\}\}?/gi, doc.name || '').replace(/\{\{\s*reportDate\s*\}\}?/gi, '').trim();
+  if (type === 'sectionName' && (!raw || /\{\{/.test(raw))) return sec.name || '';
+  return fill(raw) || (type === 'sectionName' ? sec.name || '' : '');
+}
 function convertDoc(doc){
   const items = []; let top = 0; const uid = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   (doc.sections || []).forEach((sec, si) => {
     const ws = (sec.widgets || []).slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
     const isCover = si === 0 && (/cover/i.test(sec.name || '') || ws.some(w => w.type === 'image'));
-    if (isCover){ items.push({id: uid(), type: 'cover', size: 'xl', cols: 12, x: 0, y: top, h: 560, cfg: {heading: (ws.find(w => w.type === 'title') || {s: {}}).s['widget.attributes.title'] || doc.name || 'Monthly marketing report'}}); top += 560 + GAP; return; }
+    /* The cover: EDGE's cover draws the logo, the client's name and the report month itself. */
+    if (isCover){ items.push({id: uid(), type: 'cover', size: 'xl', cols: 12, x: 0, y: top, h: 560, cfg: {heading: 'Monthly report'}}); top += 560 + GAP; return; }
     /* Every page starts with its header bar: the page's own title widget if it has one at the top, else the page name. */
     const first = ws[0];
     const hasTitleTop = first && first.type === 'title' && first.y === 0 && first.w >= 10;
@@ -346,7 +365,7 @@ function convertDoc(doc){
       const x = Math.max(0, Math.min(11, num(w.x))), cols = Math.max(1, Math.min(12 - x, num(w.w) || 6));
       const y = top + num(w.y) * ROW, h = Math.max(60, num(w.h) * ROW - GAP);
       const put = (it) => { items.push(Object.assign({id: uid(), size: cols >= 12 ? 'xl' : cols >= 6 ? 'l' : cols >= 4 ? 'm' : 's', cols, x, y, h}, it)); bottom = Math.max(bottom, y + h); };
-      if (w.type === 'title'){ put({type: 'section', h: Math.max(60, num(w.h) * ROW - GAP), cfg: {heading: (w.s || {})['widget.attributes.title'] || sec.name || ''}}); return; }
+      if (w.type === 'title'){ put({type: 'section', h: Math.max(60, num(w.h) * ROW - GAP), cfg: {heading: titleText(w, sec, doc) || sec.name || ''}}); return; }
       if (w.type === 'image') return;
       if (w.type === 'embed'){
         const ex = embedItem(w);
@@ -360,9 +379,19 @@ function convertDoc(doc){
         return;
       }
       if (!w.provider){ if (w.type === 'table') return; return; }
-      put({type: 'aa', cfg: aaCfg(w)});
+      put({type: 'aa', cfg: aaCfg(w, doc)});
     });
     top = bottom + GAP;
+  });
+  /* EDGE's own widgets can be taller than the AgencyAnalytics box they replace: nothing may overlap, so push down what they land on. */
+  const placed = [];
+  items.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(it => {
+    for (let guard = 0; guard < 200; guard++){
+      const hit = placed.find(p => it.x < p.x + p.cols && p.x < it.x + it.cols && it.y < p.y + p.h + GAP && p.y < it.y + it.h);
+      if (!hit) break;
+      it.y = hit.y + hit.h + GAP;
+    }
+    placed.push(it);
   });
   return items;
 }
@@ -486,7 +515,7 @@ function review(m, step, ex){
     step.querySelector('[data-aamundo]').addEventListener('click', ev => { done.forEach(undo); try{ save(); }catch(err){} ev.currentTarget.textContent = 'Undone'; ev.currentTarget.disabled = true; repaint(); });
   });
 }
-window.EDGE_aaImport = {open, convertDoc, matchOf, importOne, undo, aaCfg};
+window.EDGE_aaImport = {open, convertDoc, matchOf, importOne, undo, aaCfg, titleText};
 
 /* A button on Reporting's home, beside the client reports. */
 const style2 = document.createElement('style');

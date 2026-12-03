@@ -4795,7 +4795,8 @@ function renderBoard(root, o){
     const def = W[it.type];
     const el = document.createElement('section');
     const m = metaOf(it.type);
-    el.className = 'rp-w ' + (it.size || 'l') + (def && def.plain && !(it.cfg && it.cfg.title) ? ' plain' : '') + (def && def.sec ? ' sec' : '');
+    /* ownHead: the widget draws its own header (title included), so the board's stays hidden outside editing even when it has a title. */
+    el.className = 'rp-w ' + (it.size || 'l') + (def && def.plain && (def.ownHead || !(it.cfg && it.cfg.title)) ? ' plain' : '') + (def && def.sec ? ' sec' : '');
     if (it.__new){ delete it.__new; el.classList.add('rp-new'); setTimeout(() => el.classList.remove('rp-new'), 1700); setTimeout(() => { try{ el.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }catch(e){} }, 80); }
     el.style.setProperty('--tint', m.tint);
     el.dataset.id = it.id; el.dataset.type = it.type;
