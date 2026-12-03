@@ -1118,7 +1118,7 @@ const Home = {
     const info = c => {
       const ch = Channels.forClient(c), pub = !!(RA && RA.isPublished(c)), sc = cfg.clients[c.id] || {};
       let n = 0; try{ n = RA ? RA.clientItems(c).length : 0; }catch(e){}
-      return {c, ch, pub, mail: !!(sc.on && (sc.to || []).length), n, at: pub && RA.publishedAt ? RA.publishedAt(c) : 0};
+      return {c, ch, pub, mail: !!(sc.on && (sc.to || []).length), paused: !!(sc.aa && !sc.on), n, at: pub && RA.publishedAt ? RA.publishedAt(c) : 0};
     };
     const rows = all.map(info);
     const live = rows.filter(r => r.pub).length, mail = rows.filter(r => r.mail).length, built = rows.filter(r => r.n).length;
@@ -1137,7 +1137,7 @@ const Home = {
           const pct = Math.min(100, Math.round(r.n / 30 * 100));
           return '<button type="button" class="rh-card" data-cid="' + esc(r.c.id) + '" style="--i:' + (i + 1) + '">' +
             '<div class="h">' + logoHtml(logoOf(r.c), r.c.name) + '<div style="min-width:0"><b>' + esc(r.c.name) + '</b><small>' + esc(dom(r.c.website) || (isAdsOnly(r.c) ? 'Ads client' : 'No website on file')) + '</small></div></div>' +
-            '<div class="chips">' + (r.pub ? '<span class="chip live"><i></i>Live link</span>' : '<span class="chip">Not shared yet</span>') + (r.mail ? '<span class="chip mail">Monthly email</span>' : '') + '</div>' +
+            '<div class="chips">' + (r.pub ? '<span class="chip live"><i></i>Live link</span>' : '<span class="chip">Not shared yet</span>') + (r.mail ? '<span class="chip mail">Monthly email</span>' : r.paused ? '<span class="chip" title="Brought over from AgencyAnalytics; turn it on in Schedule when AgencyAnalytics stops sending">Email paused</span>' : '') + '</div>' +
             '<span class="rh-meter" title="' + r.n + ' widgets"><i style="--w:' + (r.n ? Math.max(pct, 8) : 0) + '%"></i></span>' +
             '<div class="f"><span>' + (r.n ? r.n + ' widgets' : 'No report yet') + (r.at ? ' · ' + esc(new Date(r.at).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'})) : '') + '</span><span class="ic">' + ic + '</span><span class="go">Open <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></div></button>';
         }).join('') + '</div>' +
@@ -1268,6 +1268,9 @@ const Reporting = {
           step(cc && cc.on && (cc.to || []).length, 'Scheduled send', cc && cc.on && (cc.to || []).length ? 'To ' + cc.to.join(', ') : 'Off') + '</div>' +
         '<div class="os-row" style="margin-top:14px"><div class="os-form"><label>Send to (client emails, comma separated)</label><input class="os-in" data-to value="' + esc((cc.to || []).join(', ')) + '" placeholder="owner@client.ca"></div>' +
         '<div class="os-form"><label>Copy (team, optional)</label><input class="os-in" data-cc value="' + esc((cc.cc || []).join(', ')) + '" placeholder="robert@edgemarketing.ca"></div></div>' +
+        '<div class="os-form" style="margin-top:10px"><label>Subject (optional)</label><input class="os-in" data-subj value="' + esc(cc.subject || '') + '" placeholder="' + esc(c.name) + ' — your monthly marketing report"></div>' +
+        '<div class="os-form" style="margin-top:10px"><label>Message (optional; the report button is added under it)</label><textarea class="os-in" data-msg rows="5" placeholder="Hi team, your report for last month is ready.">' + esc(cc.message || '') + '</textarea></div>' +
+        (cc.aa ? '<div class="os-note" style="margin-top:8px">Brought over from AgencyAnalytics (' + esc([cc.aa.frequency, cc.aa.timeframe, cc.aa.sendTime ? 'day ' + (cc.aa.sendDay || 1) + ' at ' + cc.aa.sendTime : ''].filter(Boolean).join(' · ')) + '). Paused until you turn it on here, so clients don’t get two emails while AgencyAnalytics still sends.</div>' : '') +
         '<div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap"><label style="display:inline-flex;gap:8px;align-items:center;font:600 13px var(--ui,Inter,sans-serif)"><input type="checkbox" data-on' + (cc.on ? ' checked' : '') + '> Send this report on the ' + ordinal(cfg.day) + ' of every month</label><span class="os-grow"></span>' +
         '<button type="button" class="os-btn" data-test>' + ICON.mail + 'Send me a test</button><button type="button" class="os-btn go" data-savesched>Save</button></div>' +
         (logRows.length ? '<div class="os-h2">Sent</div><table class="os-table"><thead><tr><th>When</th><th>To</th><th>Status</th></tr></thead><tbody>' + logRows.map(l => '<tr><td>' + esc(new Date(l.at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})) + '</td><td>' + esc((l.to || []).join(', ')) + '</td><td>' + '<span class="os-tag ' + (l.ok ? 'ok' : 'bad') + '">' + esc(l.status || (l.ok ? 'Delivered' : 'Failed')) + '</span></td></tr>').join('') + '</tbody></table>' : '') +
@@ -1309,7 +1312,11 @@ const Reporting = {
       catch(err){ FX.toast('Couldn’t publish: ' + err.message, 'del'); }
       FX.shimmer(btn, false); this.render();
     });
-    const saveSched = () => { const n = this.cfg(); n.clients = Object.assign({}, n.clients); n.clients[c.id] = {on: v.querySelector('[data-on]').checked, to: emails(v.querySelector('[data-to]').value), cc: emails(v.querySelector('[data-cc]').value)}; this.setCfg(n); return n.clients[c.id]; };
+    /* Keeps what this form doesn't show (e.g. where an imported schedule came from). */
+    const saveSched = () => { const n = this.cfg(); n.clients = Object.assign({}, n.clients);
+      n.clients[c.id] = Object.assign({}, n.clients[c.id] || {}, {on: v.querySelector('[data-on]').checked, to: emails(v.querySelector('[data-to]').value), cc: emails(v.querySelector('[data-cc]').value),
+        subject: v.querySelector('[data-subj]').value.trim().slice(0, 200), message: v.querySelector('[data-msg]').value.trim().slice(0, 4000)});
+      this.setCfg(n); return n.clients[c.id]; };
     v.querySelector('[data-savesched]').addEventListener('click', async e => {
       const s = saveSched();
       if (s.on && !s.to.length){ FX.toast('Add at least one client email to schedule it', 'del'); return; }
@@ -1352,10 +1359,10 @@ const Mailer = {
   push(){
     const cfg = Reporting.cfg(), RA = window.EdgeReportsApp;
     const list = seoClients().filter(c => cfg.clients[c.id] && cfg.clients[c.id].on && (cfg.clients[c.id].to || []).length)
-      .map(c => ({id: c.id, name: c.name, to: cfg.clients[c.id].to, cc: cfg.clients[c.id].cc || [], url: RA ? RA.url(c) : ''}));
+      .map(c => ({id: c.id, name: c.name, to: cfg.clients[c.id].to, cc: cfg.clients[c.id].cc || [], subject: cfg.clients[c.id].subject || '', message: cfg.clients[c.id].message || '', url: RA ? RA.url(c) : ''}));
     return this.post({action: 'reportSchedule', day: cfg.day, hour: cfg.hour, from: cfg.from, replyTo: cfg.replyTo, team: me(), clients: list});
   },
-  test(c){ const RA = window.EdgeReportsApp; return this.post({action: 'reportTest', to: me(), name: c.name, url: RA ? RA.url(c) : ''}); },
+  test(c){ const RA = window.EdgeReportsApp, sc = Reporting.cfg().clients[c.id] || {}; return this.post({action: 'reportTest', to: me(), name: c.name, subject: sc.subject || '', message: sc.message || '', url: RA ? RA.url(c) : ''}); },
   async pullLog(){
     try{
       const r = await this.post({action: 'reportLog'});
@@ -1609,6 +1616,6 @@ function boot(){
   const markAds = () => { tree.querySelectorAll('.rail-folder').forEach(w => { const n = w.querySelector('.folder-name'); w.classList.toggle('os-adsfolder', !!(n && n.textContent === ADS_FOLDER)); }); };
   if (tree){ new MutationObserver(markAds).observe(tree, {childList: true}); markAds(); }
 }
-window.EDGE_OS = {renders, go: (s, sub) => go(s, sub), section: () => section, fx: FX, channels: Channels, attention: Attention, board: Board, tasks: Tasks, reporting: Reporting, template: TEMPLATE, mailer: Mailer, setGbpLink: (sc, gc) => setGbpLink(sc, gc), repaintHub: () => paintHub(false)};
+window.EDGE_OS = {renders, go: (s, sub) => go(s, sub), section: () => section, fx: FX, channels: Channels, attention: Attention, board: Board, tasks: Tasks, reporting: Reporting, reportHome: Home, template: TEMPLATE, mailer: Mailer, setGbpLink: (sc, gc) => setGbpLink(sc, gc), repaintHub: () => paintHub(false)};
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

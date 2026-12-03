@@ -83,7 +83,8 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="ai-visibility.js?v=20261118b"></script>
 <script src="ai-report2.js?v=15"></script>
-<script src="reports.js?v=20261125c"></script>
+<script src="reports.js?v=20261203a"></script>
+<script src="aa-mirror.js?v=1"></script>
 <script>
 (function(){
   'use strict';
@@ -148,6 +149,10 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
     const chanStored = (() => { const raw = parse(view.chan, null); if (!raw || typeof raw !== 'object') return null; const out = {};
       const clean = v => Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.keys(v).slice(0, 400).reduce((o, k) => (o[k] = clean(v[k]), o), {}) : typeof v === 'number' ? (isFinite(v) ? v : 0) : String(v == null ? '' : v).slice(0, 500);
       ['google_ads', 'meta_ads', 'facebook', 'instagram', 'linkedin'].forEach(k => { if (Array.isArray(raw[k])) out[k] = clean(raw[k]); }); return out; })();
+    /* AgencyAnalytics numbers (aa-mirror.js), by month: numbers kept as numbers, text as short text. */
+    const aaStored = (() => { const raw = parse(view.aa, null); if (!raw || typeof raw !== 'object' || !raw.months || typeof raw.months !== 'object') return null;
+      const clean = (v, d) => d > 6 ? null : Array.isArray(v) ? v.slice(0, 500).map(x => clean(x, d + 1)) : v && typeof v === 'object' ? Object.keys(v).slice(0, 600).reduce((o, k) => (o[String(k).slice(0, 300)] = clean(v[k], d + 1), o), {}) : typeof v === 'number' ? (isFinite(v) ? v : 0) : typeof v === 'boolean' ? v : String(v == null ? '' : v).slice(0, 500);
+      return {months: clean(raw.months, 0)}; })();
     const brand = parse(view.brand, {}) || {};
     if (!/^#[0-9a-f]{3,8}$/i.test(String(brand.accent || ''))) brand.accent = '';
     brand.logoH = Math.max(20, Math.min(120, num(brand.logoH) || 44));
@@ -167,6 +172,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
         if (name === 'kw' && kwStored) return Promise.resolve(kwStored);
         if (name === 'gbp' && gbpStored) return Promise.resolve(gbpStored);
         if (name === 'chan') return chanStored ? Promise.resolve(chanStored) : Promise.reject(new Error('Not available yet.'));
+        if (name === 'aa') return Promise.resolve(aaStored || {months: {}});
         if (name === 'kw' || name === 'gbp') return snap && snap[name] ? Promise.resolve(snap[name]) : Promise.reject(new Error('Not available yet.'));
         if (name === 'feed'){
           if (live.feed) return live.feed;

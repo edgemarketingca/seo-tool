@@ -83,7 +83,7 @@ function awayPicker(e){ if (pickerEl && !pickerEl.contains(e.target)) closePicke
 function openPicker(opts){
   closePicker();
   const W = RA().W, c = opts.client;
-  const all = Object.keys(W).filter(k => !(opts.mode !== 'team' && W[k].internal));
+  const all = Object.keys(W).filter(k => !W[k].hidden && !(opts.mode !== 'team' && W[k].internal));
   let rail = 'metrics', tab = 'metrics', src = '', q = '', hover = '';
   const el = document.createElement('div'); el.className = 'aab-pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Add a widget');
   el.innerHTML = '<div class="aab-pick-s">' + I.search + '<input type="search" placeholder="Search, or type / to filter" aria-label="Search widgets"><button type="button" class="aab-ib" data-x aria-label="Close">' + I.x + '</button></div>' +

@@ -5341,7 +5341,7 @@ function openCatalog(o, done){
   const back = document.createElement('div');
   back.className = 'rp-cat-back';
   const inBoard = new Set(o.items.map(i => i.type));
-  const all = Object.keys(W).filter(k => !(o.mode === 'client' && W[k].internal));
+  const all = Object.keys(W).filter(k => !W[k].hidden && !(o.mode === 'client' && W[k].internal));
   const stars = () => new Set(Array.isArray(o.stars) ? o.stars : POPULAR);
   let tab = o.mode === 'client' && (o.teamItems || []).length ? 'team' : (CAT_TABS.some(t => t[0] === catTab) ? catTab : 'star'), q = '', lvl = 'all';
   const tabs = (o.mode === 'client' ? [['team', 'From the team report']] : []).concat(CAT_TABS);
@@ -5891,6 +5891,8 @@ function ctxFor(c){
     if (name === 'gbp') return Promise.resolve(gbpSummary(gbpsFor(c)));
     /* Paid ads and social media: kept by the Google Ads section (edge-os.js), not the tracker. */
     if (name === 'chan') return window.EDGE_channelsFor ? window.EDGE_channelsFor(c) : Promise.resolve({});
+    /* Numbers imported from AgencyAnalytics, by month (aa-mirror.js). */
+    if (name === 'aa') return window.EDGE_aaDataFor ? window.EDGE_aaDataFor(c) : Promise.resolve({months: {}});
     if (domain.indexOf('.') < 0) return noSite();
     if (!s.url || !s.key) return noTracker();
     if (name === 'feed') return dc.feed || (dc.feed = AIV.getFeed(domain).catch(e => { dc.feed = null; throw e; }));
@@ -6393,8 +6395,16 @@ if (need.has('pages')){ const g = await get('pages'); if (g && !g.error) snap.pa
   doc.kwShare = 'kwreport-' + c.id;
   /* Paid ads and social travel with the report: monthly totals, campaigns and daily rows, never logins. */
   if (need.has('chan')){ const ch = await get('chan'); if (ch) doc.chan = JSON.stringify(ch).slice(0, 300000); }
+  /* AgencyAnalytics numbers: the report's month and the month before it (for the change), cut to fit. */
+  if (need.has('aa')){ const a = await get('aa'); if (a && a.months){
+    const m = String(ctx.R.since || '').slice(0, 7), d = new Date(m + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1);
+    const want = [m, d.toISOString().slice(0, 7)], months = {};
+    Object.keys(a.months).forEach(k => { if (want.indexOf(k) > -1 || String(ctx.R.since).slice(0, 7) !== String(ctx.R.end).slice(0, 7)) months[k] = a.months[k]; });
+    let str = JSON.stringify({months});
+    if (str.length > 300000){ Object.values(months).forEach(mm => Object.values(mm).forEach(x => { x.rows = (x.rows || []).slice(0, 40); })); str = JSON.stringify({months}); }
+    if (str.length <= 300000) doc.aa = str; } }
   /* Firestore keeps up to 1 MB per document: the data copy gets what the rest leaves. */
-  const room = 960000 - ['kw', 'gbp', 'chan', 'clientLogo', 'agencyLogo', 'layout', 'brand'].reduce((t, k) => t + String(doc[k] || '').length, 0);
+  const room = 960000 - ['kw', 'gbp', 'chan', 'aa', 'clientLogo', 'agencyLogo', 'layout', 'brand'].reduce((t, k) => t + String(doc[k] || '').length, 0);
   let str = JSON.stringify(snap);
   if (str.length > room && snap.feed){ delete snap.feed.channels; str = JSON.stringify(snap); }
   if (str.length > room && snap.gsc){ snap.gsc = trimGsc(snap.gsc, 100); str = JSON.stringify(snap); }
