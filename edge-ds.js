@@ -615,6 +615,29 @@ const curMod = () => { try{ return (window.EDGE && EDGE.current && EDGE.current(
 const fmtDate = ms => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) + ', ' + d.toLocaleTimeString('en-CA', {hour: 'numeric', minute: '2-digit'}); };
 const lastScan = c => { let m = 0; (c.keywords || []).forEach(k => (k.locations || []).forEach(l => { const t = l.checkedAt ? new Date(l.checkedAt).getTime() : 0; if (t > m) m = t; })); return m; };
 const folderOf = c => (state.seoFolders || []).find(f => f && f.id === c.folderId) || null;
+/* Folder label colours. On a folder tab the card shows the folder's name in place of
+   "Active", in a colour of its own: a few known folders get a fitting one, every
+   other folder (new ones too) gets a steady colour from its id. */
+const FOLDER_TONES = [
+  ['#e8f1fc', '#1d5fae', '#2a78d6'],   /* blue */
+  ['#f1ecfb', '#5b3fa6', '#7c5cd6'],   /* violet */
+  ['#fdeee6', '#b4501c', '#e8722e'],   /* orange */
+  ['#e6f5f4', '#0d6b67', '#14a39b'],   /* teal */
+  ['#fcebf2', '#a3325f', '#d64f86'],   /* pink */
+  ['#fdf5dc', '#8a6400', '#d9a400'],   /* amber */
+  ['#eaf4e6', '#3d7a22', '#5aa632'],   /* green */
+  ['#e9eef8', '#34488a', '#5068c0']    /* indigo */
+];
+const folderTone = f => {
+  const n = String((f && f.name) || '');
+  if (/inactive|archiv/i.test(n)) return ['#eef1f2', '#5f6f74', '#9aa7ab'];
+  if (/google ads|ads only|paid/i.test(n)) return FOLDER_TONES[0];
+  if (/misc/i.test(n)) return ['#f0f2f4', '#4a5a60', '#7d8c91'];
+  const k = String((f && f.id) || n); let h = 0;
+  for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+  return FOLDER_TONES[1 + h % (FOLDER_TONES.length - 1)];
+};
+const folderTag = f => { const t = folderTone(f); return '<span class="eds-tag fd" style="--fd-bg:' + t[0] + ';--fd-fg:' + t[1] + ';--fd-dot:' + t[2] + '" title="Folder: ' + esc(f.name || '') + '"><i></i>' + esc(f.name || 'Folder') + '</span>'; };
 /* ==========================================================================
    SEO clients · drag a client onto a folder
    Pick a card up (it lifts and follows the pointer), the folder chips light up,
@@ -878,6 +901,8 @@ const SeoHome = {
     all.filter(c => !inactive(c)).forEach(c => { const u = usage(c); tot += u.kws; p1 += u.top10; locs += u.locs; });
     const chip = (k, l, n) => '<button type="button" data-f="' + esc(k) + '"' + (this.folder === k ? ' class="on"' : '') + '>' + esc(l) + (n != null ? '<i>' + n + '</i>' : '') + '</button>';
     const fchips = chip('active', 'All clients', all.filter(c => !inactive(c)).length) + folders.filter(f => !/inactive|archiv/i.test(f.name)).map(f => chip(f.id, f.name, all.filter(c => c.folderId === f.id).length)).join('') + chip('inactive', 'Inactive', all.filter(inactive).length);
+    /* "All clients" shows each client's status; any other tab shows that folder's label */
+    const tabFolder = this.folder === 'active' ? null : this.folder === 'inactive' ? ((folders.find(f => /inactive|archiv/i.test(f.name))) || {id: 'inactive', name: 'Inactive'}) : (folders.find(f => f.id === this.folder) || null);
     const card = (c, i) => {
       const u = usage(c), ls = lastScan(c), src = logoOf(c), st = String(c.status || 'Active');
       const pct = u.locs ? Math.round(u.top10 / u.locs * 100) : 0;
@@ -885,7 +910,7 @@ const SeoHome = {
       return '<article class="eds-scard' + (this.picked.has(c.id) ? ' picked' : '') + '" data-id="' + esc(c.id) + '" style="animation-delay:' + Math.min(i * 30, 360) + 'ms">' + (this.editing ? '<span class="eds-pk" aria-hidden="true"></span>' : '') +
         '<div class="eds-sc-top"><span class="eds-lg">' + (src ? '<img alt="" src="' + esc(src) + '" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'b\'),{textContent:\'' + esc(initials(c.name)) + '\'}))">' : '<b>' + esc(initials(c.name)) + '</b>') + '</span>' +
         '<div class="eds-sc-n"><h3>' + esc(c.name || 'Untitled') + '</h3><small>' + esc(normDomain(c.website) || 'No website yet') + (c.projectLead ? ' · ' + esc(c.projectLead) : '') + '</small></div>' +
-        '<span class="eds-tag st' + (/pause|onboard|inactive/i.test(st) ? ' warn' : '') + '"><i></i>' + esc(st) + '</span></div>' +
+        (tabFolder ? folderTag(tabFolder) : '<span class="eds-tag st' + (/pause|onboard|inactive/i.test(st) ? ' warn' : '') + '"><i></i>' + esc(st) + '</span>') + '</div>' +
         '<div class="eds-sc-fig"><div><b>' + u.kws + '</b><small>keywords</small></div><div><b>' + u.top10 + '<span>/' + u.locs + '</span></b><small>on page one</small></div><div><b>' + (u.top3 || 0) + '</b><small>top 3</small></div></div>' +
         '<div class="eds-sc-bar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="eds-sc-foot"><span class="eds-sc-ls">' + (ls ? 'Pulled ' + esc(fmtDate(ls)) : 'Not scanned yet') + '</span><span class="eds-minis">' + dot('gbp', !!u.gbp, 'Business Profile') + dot('ads', u.ads.length > 0, 'Google Ads') + dot('maint', !!u.maint, 'Web Maintenance') + dot('report', !!u.report, 'Monthly report') + '</span></div></article>';

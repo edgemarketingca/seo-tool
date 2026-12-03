@@ -4215,6 +4215,7 @@ html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2).eu
 .eds-tag.off i{background:#d5dcde}
 .eds-tag.st{background:var(--ok-1);color:#0f7a58;box-shadow:none}.eds-tag.st i{background:var(--ok)}
 .eds-tag.st.warn{background:var(--warn-1);color:var(--warn)}.eds-tag.st.warn i{background:var(--warn)}
+.eds-tag.fd{background:var(--fd-bg);color:var(--fd-fg);box-shadow:none;max-width:140px;overflow:hidden;text-overflow:ellipsis}.eds-tag.fd i{background:var(--fd-dot);flex:none}
 .eds-pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .eds-pl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;border:0;background:var(--line-2);border-radius:11px;padding:8px 9px;cursor:pointer;font:500 11px var(--ui);color:var(--mute);text-align:left;transition:background .2s,color .2s,transform .18s var(--ease)}
 .eds-pl b{font:650 14px var(--display);color:var(--ink);letter-spacing:-.02em}
