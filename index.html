@@ -5728,6 +5728,9 @@ body.embed-clean .rank-dot.wide{box-shadow:0 0 0 2px #fff,0 0 0 3.5px rgba(212,6
 
     <div class="hub-foot">
       <div class="sync" id="hubSyncPill"><i></i><span>Checking cloud sync…</span></div>
+      <div class="hub-kbd">
+        <span>Press</span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>to jump straight in · <kbd>Alt</kbd>+<kbd>H</kbd> returns here from anywhere</span>
+      </div>
     </div>
 
   </div>
@@ -27488,7 +27491,6 @@ window.EDGE = {
   current(){ return state.seoModule; },
   /* for edge-os.js: redraw the SEO client list and read a client's logo */
   seo: {renderAll: () => renderSeoAll(), renderTree: () => renderSeoTree(), logo: c => seoLogoInner(c), blank: n => blankSeoClient(n),
-    tab: () => seoActiveTab, showTab: v => seoShowTab(v),
     /* for the New client setup (edge-ds.js / edge-ui.js) */
     blankLocation: (label, regionIdx) => blankSeoLocation(label, regionIdx), ensure: () => ensureSeoState()}
 };
@@ -30162,24 +30164,23 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 })();
 </script>
 <link rel="stylesheet" href="aa-theme.css?v=3"/>
-<script src="ai-visibility.js?v=20261203c"></script>
+<script src="ai-visibility.js?v=20261109w"></script>
 <script src="ai-report2.js?v=15"></script>
 <script src="gsc-widgets.js"></script>
-<script src="reports.js?v=20261203c"></script>
+<script src="reports.js?v=20261203b"></script>
 <script src="connections.js?v=20261106e"></script>
 <script src="edge-ui.js"></script>
-<script src="maintenance.js?v=20261203c"></script>
+<script src="maintenance.js?v=20261126b"></script>
 <script src="report-nav.js?v=20261106b"></script>
-<script src="edge-os.js?v=15"></script>
+<script src="edge-os.js?v=14"></script>
 <script src="team-tracker-sync.js?v=3"></script>
 <script src="team-tracker-panel.js?v=7"></script>
 <script src="team-tracker-basecamp.js?v=5"></script>
-<script src="edge-viz.js?v=3"></script>
-<script src="edge-serp-viz.js?v=4"></script>
+<script src="edge-viz.js?v=2"></script>
+<script src="edge-serp-viz.js?v=3"></script>
 <script src="edge-wild.js?v=3"></script>
-<script src="edge-aa.js?v=8"></script>
-<script src="aa-mirror.js?v=3"></script>
-<script src="lighthouse.js?v=1"></script>
+<script src="edge-aa.js?v=7"></script>
+<script src="aa-mirror.js?v=2"></script>
 <style>/* Keyword report inside AgencyAnalytics (or any iframe): the whole report is its own scroll area.
    AgencyAnalytics' frame doesn't scroll, so the page itself can't; an element that scrolls still does,
    wherever the mouse is. html stops scrolling, body takes over at exactly the frame's height. */
@@ -30213,6 +30214,5 @@ html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;backgro
 <script src="edge-ds.js?v=10"></script>
 <script src="gbp-preview.js?v=2"></script>
 <script src="smooth-nav.js?v=2"></script>
-<script src="polish.js?v=1"></script>
 </body>
 </html>

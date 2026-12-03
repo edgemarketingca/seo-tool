@@ -241,12 +241,6 @@ function render(h, ctx, it, D){
     }catch(e){ console.warn('aa widget', e); h.innerHTML = head(cfg) + '<div class="aam-empty">This widget couldn’t draw.</div>'; }
   };
   if (d) return draw(d);
-  /* No saved month: Google PageSpeed straight from Google (lighthouse.js). */
-  if (cfg.p === 'google-page-speed-v-1' && window.EDGE_PSI && ctx.domain){
-    h.innerHTML = head(cfg) + '<div class="aam-empty"><span class="aiv-spin"></span></div>';
-    EDGE_PSI.run(ctx.domain, cfg.strategy || 'mobile').then(r => { const live = EDGE_PSI.aaRows(cfg, r); if (live && h.isConnected) draw(live); else if (h.isConnected) none(); }, () => { if (h.isConnected) none(); });
-    return;
-  }
   /* No saved month: the tool's own GA4 data where it can stand in. */
   if (cfg.p === 'google-analytics-4' && ctx.get){
     h.innerHTML = head(cfg) + '<div class="aam-empty"><span class="aiv-spin"></span></div>';

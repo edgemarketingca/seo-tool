@@ -39,23 +39,17 @@
     let body;
     if (pts.length < 2) body = '<div class="ev-empty">The line appears after a second scan.</div>';
     else {
-      /* The line is drawn in a stretchy SVG (it fills the card at any width); the numbers, dots and
-         labels sit on top as ordinary text, so they never stretch with it. Positions are percentages. */
-      const max = Math.max(10, Math.ceil(Math.max(...pts.map(p => p.v)) / 5) * 5), min = 1;
-      const xp = i => pts.length === 1 ? 50 : i / (pts.length - 1) * 100, yp = v => 6 + (v - min) / (max - min) * 84;
-      const line = pts.map((p, i) => (i ? 'L' : 'M') + xp(i).toFixed(2) + ' ' + yp(p.v).toFixed(2)).join(' ');
-      const area = line + ' L100 100 L0 100 Z';
-      const ticks = [1, Math.round(max / 2), max];
+      const W = 560, H = 190, P = 26, max = Math.max(10, Math.ceil(Math.max(...pts.map(p => p.v)) / 5) * 5), min = 1;
+      const x = i => P + i * (W - P * 2) / (pts.length - 1), y = v => P / 2 + (v - min) / (max - min) * (H - P * 1.6);
+      const line = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join(' ');
+      const area = line + ' L' + x(pts.length - 1).toFixed(1) + ' ' + (H - P / 2) + ' L' + x(0).toFixed(1) + ' ' + (H - P / 2) + ' Z';
+      const ticks = [1, Math.round(max / 2), max].map(v => '<g><line x1="' + P + '" x2="' + (W - P) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" class="ev-grid"/><text x="4" y="' + (y(v) + 4).toFixed(1) + '">#' + v + '</text></g>').join('');
       const last = pts[pts.length - 1], first = pts[0], better = last.v < first.v;
-      const fmtD = d => new Date(d + 'T12:00:00').toLocaleDateString('en-CA', {month: 'short', day: 'numeric'});
-      body = '<div class="ev-tw"><div class="ev-ty">' + ticks.map(v => '<span style="top:' + yp(v).toFixed(2) + '%">#' + v + '</span>').join('') + '</div>' +
-        '<div class="ev-tp">' + ticks.map(v => '<i class="ev-tg" style="top:' + yp(v).toFixed(2) + '%"></i>').join('') +
-        '<svg class="ev-trend" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="evg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#E87721" stop-opacity=".28"/><stop offset="1" stop-color="#E87721" stop-opacity="0"/></linearGradient></defs>' +
-        '<path d="' + area + '" fill="url(#evg)"/><path d="' + line + '" class="ev-line" vector-effect="non-scaling-stroke" pathLength="1"/></svg>' +
-        pts.map((p, i) => '<span class="ev-dt' + (i === pts.length - 1 ? ' now' : '') + '" style="left:' + xp(i).toFixed(2) + '%;top:' + yp(p.v).toFixed(2) + '%" title="' + esc(fmtD(p.d)) + ': average #' + p.v.toFixed(1) + '"></span>').join('') + '</div></div>' +
-        '<div class="ev-trend-f"><span>' + esc(fmtD(first.d)) + '</span><b class="' + (better ? 'up' : last.v > first.v ? 'down' : '') + '">' + (better ? '▲ ' : last.v > first.v ? '▼ ' : '') + 'from #' + first.v.toFixed(1) + ' to #' + last.v.toFixed(1) + '</b><span>' + esc(fmtD(last.d)) + '</span></div>';
+      body = '<svg class="ev-trend" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><defs><linearGradient id="evg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#E87721" stop-opacity=".32"/><stop offset="1" stop-color="#E87721" stop-opacity="0"/></linearGradient></defs>' + ticks +
+        '<path d="' + area + '" fill="url(#evg)"/><path d="' + line + '" class="ev-line"/>' + pts.map((p, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="' + (i === pts.length - 1 ? 5 : 2.6) + '" class="ev-dot' + (i === pts.length - 1 ? ' now' : '') + '"><title>' + esc(p.d) + ': average #' + p.v.toFixed(1) + '</title></circle>').join('') + '</svg>' +
+        '<div class="ev-trend-f"><span>' + esc(new Date(first.d + 'T12:00:00').toLocaleDateString('en-CA', {month: 'short', day: 'numeric'})) + '</span><b class="' + (better ? 'up' : last.v > first.v ? 'down' : '') + '">' + (better ? '▲ ' : last.v > first.v ? '▼ ' : '') + 'from #' + first.v.toFixed(1) + ' to #' + last.v.toFixed(1) + '</b><span>' + esc(new Date(last.d + 'T12:00:00').toLocaleDateString('en-CA', {month: 'short', day: 'numeric'})) + '</span></div>';
     }
-    return '<div class="ev-card ev-trendc"><div class="ev-h"><b>Average position over time</b><span>closer to #1 is better</span></div>' + body + '</div>';
+    return '<div class="ev-card ev-trendc"><div class="ev-h"><b>Average position over time</b><span>higher is better</span></div>' + body + '</div>';
   }
   function movers(rows){
     const mv = rows.filter(r => r.rank != null && r.prev != null).map(r => { const a = r.rank > 0 ? r.rank : 101, b = r.prev > 0 ? r.prev : 101; return Object.assign({d: b - a}, r); }).filter(r => r.d);
@@ -104,22 +98,6 @@
       /* one small ring per assistant: its share of all AI visits */
       (plats.length ? '<div class="ev-ai-minis">' + plats.map((p, i) => { const f = p.s / tot, r = 17, c2 = 2 * Math.PI * r, col = PC[p.name] || cols[i % cols.length];
         return '<div class="ev-ai-mini" style="--i:' + i + '"><svg viewBox="0 0 44 44"><circle r="' + r + '" cx="22" cy="22" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="5"/><circle r="' + r + '" cx="22" cy="22" fill="none" stroke="' + col + '" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + (f * c2).toFixed(2) + ' ' + c2.toFixed(2) + '" transform="rotate(-90 22 22)" class="ev-ai-arc"/></svg><b>' + Math.round(f * 100) + '%</b><span>' + esc(p.name) + '</span></div>'; }).join('') + '</div>' : '') + '</section>';
-  }
-
-
-  /* ---------- styles for the trend chart (text never stretches) ---------- */
-  if (!document.getElementById('evTrendCss')){
-    const st = document.createElement('style'); st.id = 'evTrendCss';
-    st.textContent = '.ev-tw{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);min-height:170px;height:100%}' +
-      '.ev-ty{position:relative}.ev-ty span{position:absolute;right:8px;transform:translateY(-50%);font:600 11px/1 var(--ui,Geist,Inter,sans-serif);color:#A0AAB4;font-variant-numeric:tabular-nums;letter-spacing:0}' +
-      '.ev-tp{position:relative;min-height:170px}.ev-tg{position:absolute;left:0;right:0;height:0;border-top:1px dashed #E8EEEE}' +
-      '.ev-tp .ev-trend{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}' +
-      '.ev-tp .ev-line{fill:none;stroke:#E87721;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:evDraw2 1.2s cubic-bezier(.2,.8,.2,1) forwards}' +
-      '@keyframes evDraw2{to{stroke-dashoffset:0}}' +
-      '.ev-dt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;border:2px solid #E87721;box-sizing:border-box;transition:transform .15s}' +
-      '.ev-dt:hover{transform:scale(1.5)}.ev-dt.now{width:13px;height:13px;margin:-6.5px 0 0 -6.5px;background:#E87721;border:3px solid #fff;box-shadow:0 0 0 1px #E87721,0 3px 10px rgba(232,119,33,.45)}' +
-      '@media (prefers-reduced-motion:reduce){.ev-tp .ev-line{animation:none;stroke-dashoffset:0}}';
-    document.head.appendChild(st);
   }
 
   /* ---------- placement ---------- */
