@@ -60,6 +60,7 @@ const SOURCES = [
   {k: 'linkedin', l: 'LinkedIn', logo: 'linkedin', re: /^linkedin__/, chan: 'linkedin', assets: ['Followers', 'Impressions', 'Clicks', 'Posts']},
   {k: 'social', l: 'Social Media (all networks)', logo: 'instagram', re: /^social_/, chan: ['facebook', 'instagram', 'linkedin'], assets: ['Followers', 'Reach', 'Engagement', 'Posts']},
   {k: 'forms', l: 'Website forms & Easyleads', logo: '', re: /^(forms|el_|easyleads|people)/, assets: ['Submissions', 'Sources', 'Locations']},
+  {k: 'lh', l: 'Lighthouse (PageSpeed)', logo: 'google', groups: ['lh'], assets: ['Scores', 'Core Web Vitals', 'Opportunities']},
   {k: 'aiv', l: 'AI Visibility', logo: 'ChatGPT', groups: ['llm', 'bing'], assets: ['Prompts', 'Mentions', 'Citations']},
   {k: 'insight', l: 'Insights & goals', logo: '', groups: ['insight'], assets: ['Goals', 'Summary']}
 ];
@@ -174,7 +175,8 @@ const PAGE_TPL = [
   ['SEO Score', [['kw_public', 'xl']]],
   ['AI Traffic', [['aivr_kpi-visits', 's', 4], ['aivr_kpi-conv', 's', 4], ['aivr_kpi-gimpr', 's', 4], ['aivr_conv-types', 'xl'], ['aivr_visits-3m', 'xl'], ['aivr_pages', 'xl']]],
   ['Google Business Profile', [['gbp_glance', 'xl'], ['gbp_grids', 'xl']]],
-  ['Search Console', [['gsc_kpis', 'xl'], ['gsc_queries', 'l', 6], ['gsc_pages', 'l', 6]]]
+  ['Search Console', [['gsc_kpis', 'xl'], ['gsc_queries', 'l', 6], ['gsc_pages', 'l', 6]]],
+  ['Website Speed (Lighthouse)', [['lh_scores', 'xl', 12], ['lh_vitals', 'xl', 12], ['lh_audits', 'xl', 12]]]
 ];
 /* Paid and social pages come from the report's own channel pages (Google Ads, Meta Ads, Facebook, Instagram, LinkedIn). */
 (() => { const add = () => { const RA = window.EdgeReportsApp; if (!RA || !RA.CH_PAGES){ setTimeout(add, 400); return; } const P = RA.CH_PAGES();
@@ -204,10 +206,11 @@ function draw(v, c, ctx, R, mode){
     '<div class="aab-bar"><span class="aab-live"><i></i>Live data</span><button type="button" class="aab-ib" data-undo title="Undo (Ctrl+Z)"' + (ED.undo.length ? '' : ' disabled') + '>' + I.undo + '</button><button type="button" class="aab-ib" data-redo title="Redo"' + (ED.redo.length ? '' : ' disabled') + '>' + I.redo + '</button>' +
       '<span style="flex:1"></span><button type="button" class="aab-b ghost" data-setup>' + I.grid + 'Page Setup</button><button type="button" class="aab-b ghost" data-tpls>' + I.copy + 'Templates</button>' +
       '<div class="aab-dd"><button type="button" class="aab-b ghost" data-per>' + I.cal + esc(plabel(per)) + ' <span class="car">▾</span></button></div>' +
-      '<button type="button" class="aab-b ghost" data-prev>' + I.play + (ED.preview ? 'Edit' : 'Preview') + '</button><span class="aab-saved" data-saved>' + I.cloud + 'Auto saved</span></div>' +
-    '<div class="aab-body" data-design' + (ED.tab === 'design' ? '' : ' hidden') + '><aside class="aab-pages"><div class="aab-ph"><b>Pages</b><button type="button" class="aab-b small" data-addpage>' + I.plus + 'Add</button></div><div class="aab-pl" data-pages></div></aside>' +
+      '<button type="button" class="aab-b ghost" data-prev>' + I.play + (ED.preview ? 'Edit' : 'Preview') + '</button><span class="aab-saved" data-saved>' + I.cloud + 'Auto saved</span>' + (ED.preview ? '' : '<button type="button" class="aab-b ghost aab-libt' + (libOpen() ? ' on' : '') + '" data-libt title="Show or hide the widget panel">' + I.metrics + 'Widgets</button>') + '</div>' +
+    '<div class="aab-body' + (!ED.preview && libOpen() ? ' has-lib' : '') + '" data-design' + (ED.tab === 'design' ? '' : ' hidden') + '><aside class="aab-pages"><div class="aab-ph"><b>Pages</b><button type="button" class="aab-b small" data-addpage>' + I.plus + 'Add</button></div><div class="aab-pl" data-pages></div></aside>' +
       '<div class="aab-canvas" data-canvas><div class="aab-panel" data-panel></div><div class="aab-sheet" data-sheet style="--z:' + ED.zoom + '"><div class="aab-shead">' + (L.agencyLogo ? '<img alt="EDGE" src="' + esc(L.agencyLogo) + '" onerror="this.remove()">' : '<b>EDGE</b>') +
-        '<div><div>' + esc(c.name) + '</div><div data-month></div></div></div><div data-board></div></div></div></div>' +
+        '<div><div>' + esc(c.name) + '</div><div data-month></div></div></div><div data-board></div></div></div>' +
+      (ED.preview ? '' : '<aside class="aab-lib" data-lib' + (libOpen() ? '' : ' hidden') + '></aside>') + '</div>' +
     '<div class="aab-shares" data-shares' + (ED.tab === 'shares' ? '' : ' hidden') + '></div>' +
     '<div class="aab-zoom"><button type="button" class="aab-ib" data-z="-">' + I.minus + '</button><span data-zl>' + Math.round(ED.zoom * 100) + '%</span><button type="button" class="aab-ib" data-z="+">' + I.plus + '</button><button type="button" class="aab-ib" data-z="fit" title="Fit">' + I.expand + '</button></div>' +
   '</div>';
@@ -248,6 +251,7 @@ function board(per){
   const ins = host.querySelector('[data-aab-ins]'); if (ins) ins.addEventListener('click', e => insertAt(null, e.currentTarget));
   pages();
   handles();
+  Lib.mount();
 }
 
 /* Pages: the cover and every page title, in the order they appear. */
@@ -394,6 +398,7 @@ function wire(per, periods, plabel){
   v.querySelector('[data-addpage]').addEventListener('click', e => addPage(e.currentTarget));
   v.querySelector('[data-tpls]').addEventListener('click', () => A.openTemplates(c));
   v.querySelector('[data-prev]').addEventListener('click', () => { ED.preview = !ED.preview; re(); });
+  const lt = v.querySelector('[data-libt]'); if (lt) lt.addEventListener('click', () => { libOpen(!libOpen()); lt.classList.toggle('on', libOpen()); const a = v.querySelector('[data-lib]'); if (a) a.hidden = !libOpen(); v.querySelector('.aab-body').classList.toggle('has-lib', libOpen()); if (libOpen()) Lib.mount(); });
   v.querySelector('[data-setup]').addEventListener('click', () => {
     const host = v.querySelector('[data-panel]');
     A.brandPanel(host, Object.assign({brand: D().brand, onBrand: b => { D().brand = b; saved(); re(); }}, A.logosFor(c, D())));
@@ -446,5 +451,332 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('#seoModes .seo-mode');
   if (b && !/^(rclient|rteam)$/.test(b.dataset.seoview)) document.body.classList.remove('aab-on');
 }, true);
-window.EDGE_aaBuilder = {draw, openPicker, pages: () => pageList(), fitNext: () => { ED.fitOnce = true; }};
+
+/* ======================================================================
+   THE WIDGET PANEL (right side of the editor)
+   Add:      every widget, by source and kind, searchable. Drag one onto the
+             report to drop it exactly there, or click it to add it under the
+             selected widget (or at the end).
+   Selected: click a widget on the report to select it. The panel shows its
+             formats (number, columns, line, area, pie, donut, bars, table…);
+             every format that fits its data can be picked, and the widget
+             turns into that format in place, same spot and size.
+   ====================================================================== */
+const libOpen = v => { try{ if (v === undefined){ const x = localStorage.getItem('aabLib'); return x == null ? innerWidth > 1180 : x === '1'; } localStorage.setItem('aabLib', v ? '1' : '0'); return v; }catch(e){ return true; } };
+const VIZ_NAME = {stat: 'Number', column: 'Columns', line: 'Line', spark: 'Sparkline', pie: 'Pie', donut: 'Donut', map: 'Map', area: 'Area', bar: 'Bars', table: 'Table'};
+/* Widgets that show the same numbers in different shapes. */
+const FAMILIES = (() => {
+  const F = [
+    [['aa_users', 'stat'], ['aa_users_line', 'line']],
+    [['aa_source_donut', 'donut'], ['aa_source_bars', 'bar'], ['traffic_channels', 'table']],
+    [['aa_events', 'stat'], ['aa_events_donut', 'donut'], ['aa_events_line', 'line']],
+    [['traffic_kpis', 'stat'], ['traffic_trend', 'area']],
+    [['conv_kpi', 'stat'], ['conv_trend', 'line'], ['conv_list', 'table']],
+    [['forms_kpi', 'stat'], ['forms_latest', 'table']],
+    [['el_kpi', 'stat'], ['el_trend', 'line'], ['el_channels', 'donut'], ['el_inbox', 'table']],
+    [['gsc_kpis', 'stat'], ['gsc_trend', 'line'], ['gsc_queries', 'table']],
+    [['kw_kpis', 'stat'], ['kw_dist', 'column'], ['kw_cards', 'spark'], ['kw_table', 'table']],
+    [['aivr_kpi-visits', 'stat'], ['ai_visits', 'line'], ['aivr_visits-3m', 'column']],
+    [['aivr_kpi-gimpr', 'stat'], ['gai_impr', 'line'], ['aivr_gimpr-3m', 'column']],
+    [['aivr_kpi-conv', 'stat'], ['aivr_conv-types', 'bar'], ['aivr_conv-sources', 'table']],
+    [['ai_assistants', 'donut'], ['aivr_sources', 'table']],
+    [['gbp_glance', 'stat'], ['gbp_grids', 'map']],
+    [['google_ads__spend', 'stat'], ['google_ads__months', 'column'], ['google_ads__cost_campaign', 'bar']],
+    [['google_ads__conversions', 'stat'], ['google_ads__conv_campaign', 'bar'], ['google_ads__actions', 'table']],
+    [['gads_kpis', 'stat'], ['gads_trend', 'line'], ['gads_campaigns', 'table']],
+    [['meta_ads__spend', 'stat'], ['meta_ads__months', 'column']],
+    [['meta_ads__conversions', 'stat'], ['meta_ads__results_campaign', 'bar']],
+    [['meta_kpis', 'stat'], ['meta_campaigns', 'table']],
+    [['social_kpis', 'stat'], ['social_posts', 'table']],
+    [['lh_scores', 'stat'], ['lh_vitals', 'column'], ['lh_audits', 'table']]
+  ];
+  ['facebook', 'instagram', 'linkedin'].forEach(n => {
+    F.push([[n + '__followers', 'stat'], [n + '__growth', 'line']]);
+    F.push([[n + (n === 'linkedin' ? '__impressions' : '__reach'), 'stat'], [n + '__reach_months', 'column']]);
+    F.push([[n + '__postcount', 'stat'], [n + '__posts', 'table']]);
+  });
+  return F;
+})();
+const familyOf = t => FAMILIES.find(f => f.some(m => m[0] === t)) || null;
+/* AgencyAnalytics widgets carry their own chart type: any shape that fits the data can be used. */
+function aaViz(cfg){
+  if (cfg.wt === 'stat') return 'stat';
+  if (cfg.wt === 'table') return 'table';
+  if (cfg.wt === 'horizontal-bar') return 'bar';
+  const ch = cfg.ch;
+  if (ch === 'pie' || ch === 'donut' || ch === 'area' || ch === 'line') return ch;
+  if (ch === 'column' || ch === 'bar') return cfg.dim && cfg.dim !== 'date' ? 'bar' : 'column';
+  if (ch === 'funnel' || ch === 'gauge') return ch;
+  return cfg.dim && cfg.dim !== 'date' ? 'donut' : 'line';
+}
+function formatsOf(it){
+  const W = RA().W;
+  if (!it) return {now: '', list: []};
+  if (it.type === 'aa'){
+    const cfg = it.cfg || {}, now = aaViz(cfg);
+    const fields = (cfg.f || []).filter(x => x !== 'date' && x !== 'field_status' && !/_id$/.test(x));
+    const timed = cfg.dim === 'date' || ((cfg.f || []).indexOf('date') > -1 && (!cfg.dim || cfg.dim === 'date'));
+    const cat = cfg.dim && cfg.dim !== 'date';
+    let list;
+    if (now === 'funnel' || now === 'gauge') list = ['stat'];
+    else if (cfg.wt === 'table' && fields.length > 3 && !cat && !timed) list = ['table'];
+    else if (timed) list = ['stat', 'line', 'area', 'column', 'table'];
+    else if (cat) list = ['stat', 'donut', 'pie', 'bar', 'column', 'table'];
+    else list = ['stat', 'table'];
+    if (list.indexOf(now) < 0 && VIZ[now]) list.unshift(now);
+    return {now, list, aa: true};
+  }
+  const fam = familyOf(it.type);
+  if (!fam) return {now: vizOf(it.type), list: [vizOf(it.type)]};
+  const mem = fam.filter(m => W[m[0]]);
+  return {now: (mem.find(m => m[0] === it.type) || [0, vizOf(it.type)])[1], list: mem.map(m => m[1]), fam: mem};
+}
+function setFormat(it, v){
+  const A = RA(), W = A.W;
+  const f = formatsOf(it); if (f.list.indexOf(v) < 0 || f.now === v) return false;
+  remember();
+  if (f.aa){
+    const cfg = it.cfg = Object.assign({}, it.cfg);
+    if (cfg.wt0 == null){ cfg.wt0 = cfg.wt || ''; cfg.ch0 = cfg.ch || ''; }
+    if (v === 'stat') cfg.wt = 'stat';
+    else if (v === 'table') cfg.wt = 'table';
+    else if (v === 'bar') cfg.wt = 'horizontal-bar';
+    else { cfg.wt = 'chart'; cfg.ch = v; }
+  } else {
+    const m = f.fam.find(x => x[1] === v); if (!m) return false;
+    const oldT = W[it.type] && W[it.type].t;
+    it.type = m[0];
+    if (it.cfg && it.cfg.title && it.cfg.title === oldT) delete it.cfg.title;
+  }
+  saved(); redrawBoard();
+  return true;
+}
+
+const Lib = {
+  tab: 'add', q: '', src: '', kind: 'metrics', sel: '',
+  host(){ return ED.v && ED.v.querySelector('[data-lib]'); },
+  mount(){
+    const h = this.host(); if (!h || h.hidden) { this.wireSheet(); return; }
+    if (this.sel && !D().items.some(i => i.id === this.sel)){ this.sel = ''; if (this.tab === 'sel') this.tab = 'add'; }
+    h.innerHTML = '<div class="aab-lt"><button type="button" data-lt="add"' + (this.tab === 'add' ? ' class="on"' : '') + '>Add widgets</button><button type="button" data-lt="sel"' + (this.tab === 'sel' ? ' class="on"' : '') + (this.sel ? '' : ' disabled title="Click a widget on the report to select it"') + '>Selected</button>' +
+      '<button type="button" class="aab-ib" data-lx title="Hide the panel">' + I.x + '</button></div><div class="aab-lb" data-lb></div>';
+    h.querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; this.tab = b.dataset.lt; this.mount(); }));
+    h.querySelector('[data-lx]').addEventListener('click', () => { const t = ED.v.querySelector('[data-libt]'); if (t) t.click(); });
+    if (this.tab === 'sel' && this.sel) this.paintSel(); else { this.tab = 'add'; this.paintAdd(); }
+    this.wireSheet();
+    this.mark();
+  },
+  /* ---------- Add ---------- */
+  paintAdd(){
+    const box = this.host().querySelector('[data-lb]'), W = RA().W, c = ED.c;
+    const conn = SOURCES.filter(s => connected(s, c));
+    box.innerHTML = '<label class="aab-ls">' + I.search + '<input type="search" placeholder="Search widgets" value="' + esc(this.q) + '" aria-label="Search widgets"></label>' +
+      '<div class="aab-lk">' + [['metrics', 'Metrics'], ['kpis', 'KPIs'], ['tables', 'Tables'], ['text', 'Text'], ['media', 'Media']].map(k => '<button type="button" data-k="' + k[0] + '"' + (this.kind === k[0] ? ' class="on"' : '') + '>' + k[1] + '</button>').join('') + '</div>' +
+      (this.kind === 'text' || this.kind === 'media' ? '' : '<div class="aab-lsrc"><button type="button" data-s=""' + (!this.src ? ' class="on"' : '') + '>All</button>' + conn.map(s => '<button type="button" data-s="' + s.k + '"' + (this.src === s.k ? ' class="on"' : '') + ' title="' + esc(s.l) + '">' + srcLogo(s, 14) + '<span>' + esc(s.l.replace(/ \(.*\)$/, '').replace(/^Google /, '')) + '</span></button>').join('') + '</div>') +
+      '<div class="aab-ll" data-ll></div><div class="aab-lhint">Drag a widget onto the report, or click to add it' + (this.sel ? ' under the selected one' : ' at the end') + '.</div>';
+    const inp = box.querySelector('input');
+    inp.addEventListener('input', () => { this.q = inp.value.trim().toLowerCase(); this.list(); });
+    box.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { this.kind = b.dataset.k; this.paintAdd(); }));
+    box.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { this.src = b.dataset.s; this.paintAdd(); }));
+    this.list();
+  },
+  keys(){
+    const W = RA().W, team = TEAM();
+    let ks = Object.keys(W).filter(k => !W[k].hidden && !(!team && W[k].internal));
+    if (this.kind === 'text') ks = ks.filter(k => TEXT_TYPES.indexOf(k) > -1 || (W[k].g === 'content' && !/embed|image|video/.test(k)));
+    else if (this.kind === 'media') ks = ks.filter(k => MEDIA_TYPES.indexOf(k) > -1 || /embed|image|video/.test(k));
+    else {
+      ks = ks.filter(k => W[k].g !== 'content' && TEXT_TYPES.indexOf(k) < 0);
+      if (!this.q) ks = ks.filter(k => kindOf(k) === this.kind);
+      if (this.src) ks = ks.filter(k => (sourceOf(k) || {}).k === this.src);
+    }
+    if (this.q) ks = ks.filter(k => (W[k].t + ' ' + (W[k].d || '') + ' ' + ((sourceOf(k) || {}).l || '')).toLowerCase().indexOf(this.q) > -1);
+    return ks.sort((a, b) => String(W[a].t).localeCompare(String(W[b].t)));
+  },
+  list(){
+    const L = this.host().querySelector('[data-ll]'); if (!L) return;
+    const W = RA().W, c = ED.c, ks = this.keys();
+    /* grouped by source, connected sources first */
+    const groups = {}; ks.forEach(k => { const s = sourceOf(k); const g = s ? s.k : '_'; (groups[g] = groups[g] || []).push(k); });
+    const order = Object.keys(groups).sort((a, b) => { const sa = SOURCES.find(s => s.k === a), sb = SOURCES.find(s => s.k === b); const ca = sa ? connected(sa, c) : true, cb = sb ? connected(sb, c) : true; return (cb - ca) || SOURCES.indexOf(sa) - SOURCES.indexOf(sb); });
+    L.innerHTML = ks.length ? order.map(g => { const s = SOURCES.find(x => x.k === g), off = s && !connected(s, c);
+      return '<div class="aab-lg"><div class="aab-lgh">' + (s ? srcLogo(s, 14) + esc(s.l) : 'Text and media') + (off ? '<em>not connected</em>' : '') + '</div>' +
+        groups[g].map(k => '<button type="button" class="aab-li' + (off ? ' off' : '') + '" draggable="true" data-k="' + k + '" title="' + esc(W[k].d || W[k].t) + '"><span class="aab-vz">' + VIZ[vizOf(k)] + '</span><span class="t">' + esc(W[k].t) + '</span><span class="aab-grip">' + I.drag + '</span></button>').join('') + '</div>'; }).join('')
+      : '<div class="aab-pick-none">Nothing matches.</div>';
+    L.querySelectorAll('[data-k]').forEach(b => {
+      b.addEventListener('click', () => this.add(b.dataset.k));
+      b.addEventListener('dragstart', e => { this.dragK = b.dataset.k; b.classList.add('drag'); document.body.classList.add('aab-dragging'); try{ e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'aab:' + b.dataset.k); const g = b.cloneNode(true); g.classList.add('aab-dragimg'); document.body.appendChild(g); e.dataTransfer.setDragImage(g, 20, 18); setTimeout(() => g.remove(), 0); }catch(err){} });
+      b.addEventListener('dragend', () => { this.dragK = ''; b.classList.remove('drag'); document.body.classList.remove('aab-dragging'); this.unmarkDrop(); });
+    });
+  },
+  /* a new widget, x/y in the free layout */
+  place(k, x, y){
+    const A = RA(); remember();
+    const it = A.newItem(k), items = D().items, GAP = A.GAP || 16;
+    const cols = A.SIZE_COLS[it.size] || 6, h = A.defH(it);
+    if (y == null){
+      const after = this.sel ? items.find(i => i.id === this.sel) : null;
+      y = after ? after.y + after.h + 1 : (items.length ? Math.max.apply(null, items.map(i => (i.y || 0) + (i.h || 0))) + GAP : 0);
+      x = after ? Math.min(after.x, 12 - cols) : 0;
+    }
+    Object.assign(it, {x: Math.max(0, Math.min(12 - cols, x || 0)), y: Math.max(0, y), cols, h, __new: 1});
+    items.push(it);
+    saved(); redrawBoard();
+    this.sel = it.id;
+    setTimeout(() => { const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el){ el.scrollIntoView({behavior: RM() ? 'auto' : 'smooth', block: 'nearest'}); FX().flash(el); } this.mark(); }, 140);
+    FX().toast('Added: ' + A.W[k].t, 'add');
+  },
+  add(k){ this.place(k); },
+  /* ---------- dropping onto the report ---------- */
+  dropAt(ev){
+    const grid = ED.v.querySelector('[data-grid]'); if (!grid) return null;
+    const A = RA(), GAP = A.GAP || 16, gr = grid.getBoundingClientRect(), colW = (grid.clientWidth - GAP * 11) / 12;
+    const k = this.dragK, it0 = k ? A.newItem(k) : null, cols = it0 ? (A.SIZE_COLS[it0.size] || 6) : 6;
+    const x = Math.max(0, Math.min(12 - cols, Math.round((ev.clientX - gr.left - cols * (colW + GAP) / 2) / (colW + GAP))));
+    const ws = [...grid.querySelectorAll(':scope > .rp-w')];
+    let best = null;
+    ws.forEach(w => { const r = w.getBoundingClientRect(); const d = ev.clientY < r.top ? r.top - ev.clientY : ev.clientY > r.bottom ? ev.clientY - r.bottom : 0; const dx = ev.clientX < r.left ? r.left - ev.clientX : ev.clientX > r.right ? ev.clientX - r.right : 0; const sc = d * 3 + dx; if (!best || sc < best.sc) best = {w, r, sc}; });
+    if (!best) return {x, y: 0, line: {left: gr.left, top: gr.top, width: gr.width}};
+    const it = D().items.find(i => i.id === best.w.dataset.id); if (!it) return null;
+    const top = ev.clientY < best.r.top + best.r.height / 2;
+    const y = top ? Math.max(0, it.y - 1) : it.y + it.h + 1;
+    const lineY = top ? best.r.top - GAP / 2 : best.r.bottom + GAP / 2;
+    return {x, y, line: {left: gr.left + x * (colW + GAP), top: lineY, width: cols * (colW + GAP) - GAP}};
+  },
+  markDrop(d){
+    let m = document.querySelector('.aab-dropline');
+    if (!m){ m = document.createElement('div'); m.className = 'aab-dropline'; m.innerHTML = '<span>Drop here</span>'; document.body.appendChild(m); }
+    m.style.left = d.line.left + 'px'; m.style.top = d.line.top + 'px'; m.style.width = d.line.width + 'px';
+    m.classList.add('on');
+  },
+  unmarkDrop(){ const m = document.querySelector('.aab-dropline'); if (m) m.remove(); },
+  wireSheet(){
+    const sheet = ED.v && ED.v.querySelector('[data-sheet]'); if (!sheet || sheet.__lib) return;
+    sheet.__lib = 1;
+    sheet.addEventListener('dragover', e => { if (!this.dragK) return; e.preventDefault(); try{ e.dataTransfer.dropEffect = 'copy'; }catch(err){} const d = this.dropAt(e); if (d) this.markDrop(d); });
+    sheet.addEventListener('dragleave', e => { if (!sheet.contains(e.relatedTarget)) this.unmarkDrop(); });
+    sheet.addEventListener('drop', e => { if (!this.dragK) return; e.preventDefault(); const d = this.dropAt(e), k = this.dragK; this.dragK = ''; this.unmarkDrop(); document.body.classList.remove('aab-dragging'); if (d) this.place(k, d.x, d.y); });
+    /* selecting a widget */
+    sheet.addEventListener('click', e => {
+      if (ED.preview) return;
+      if (e.target.closest('button,select,input,textarea,a,label,[contenteditable=true],.rp-rz,.rp-form')) return;
+      const w = e.target.closest('.rp-w'); if (!w) { if (this.sel){ this.sel = ''; if (this.tab === 'sel') this.tab = 'add'; this.mount(); } return; }
+      this.select(w.dataset.id);
+    });
+  },
+  select(id){
+    this.sel = id;
+    if (!libOpen()){ const t = ED.v.querySelector('[data-libt]'); if (t) t.click(); }
+    this.tab = 'sel'; this.mount();
+  },
+  mark(){
+    if (!ED.v) return;
+    ED.v.querySelectorAll('.rp-w.aab-picked').forEach(x => x.classList.toggle('aab-picked', x.dataset.id === this.sel));
+    if (this.sel){ const el = ED.v.querySelector('.rp-w[data-id="' + this.sel + '"]'); if (el) el.classList.add('aab-picked'); }
+  },
+  /* ---------- Selected ---------- */
+  paintSel(){
+    const box = this.host().querySelector('[data-lb]'), A = RA(), W = A.W;
+    const it = D().items.find(i => i.id === this.sel); if (!it){ this.tab = 'add'; return this.paintAdd(); }
+    const def = W[it.type] || {}, s = it.type === 'aa' ? null : sourceOf(it.type), f = formatsOf(it);
+    const title = (it.cfg && it.cfg.title) || def.t || 'Widget';
+    const name = v => f.fam ? (W[(f.fam.find(m => m[1] === v) || [])[0]] || {}).t || VIZ_NAME[v] : VIZ_NAME[v];
+    const sizes = [['s', 'Quarter', 3], ['m', 'Third', 4], ['l', 'Half', 6], ['xl', 'Full', 12]];
+    box.innerHTML = '<div class="aab-sh2">' + (s ? srcLogo(s, 22) : '<span class="aab-vz">' + (VIZ[f.now] || VIZ.stat) + '</span>') + '<div><b>' + esc(title) + '</b><small>' + esc(s ? s.l : it.type === 'aa' ? 'Imported from AgencyAnalytics' : 'Text and media') + '</small></div></div>' +
+      '<div class="aab-pp-l">Format</div><div class="aab-fmt">' + VIZ_ALL.map(v => { const ok = f.list.indexOf(v) > -1; return '<button type="button" data-v="' + v + '" class="' + (v === f.now ? 'on' : '') + '"' + (ok ? '' : ' disabled') + ' title="' + esc(ok ? name(v) : VIZ_NAME[v] + ' doesn’t fit this widget’s data') + '">' + VIZ[v] + '<small>' + VIZ_NAME[v] + '</small></button>'; }).join('') + '</div>' +
+      (f.list.length < 2 ? '<p class="aab-lnote">This widget comes in one format.</p>' : '') +
+      '<div class="aab-pp-l">Width</div><div class="aab-lk sz">' + sizes.map(z => '<button type="button" data-z="' + z[2] + '"' + (it.cols === z[2] ? ' class="on"' : '') + '>' + z[1] + '</button>').join('') + '</div>' +
+      '<div class="aab-pp-l">Height</div><div class="aab-lk sz"><button type="button" data-fit>Fit to content</button>' + (it.type === 'cover' ? '<button type="button" data-fullp>Full page</button>' : '') + '</div>' +
+      (def.d ? '<div class="aab-pp-l">About</div><p class="aab-lnote">' + esc(def.d) + '</p>' : '') +
+      '<div class="aab-lacts"><button type="button" class="aab-b" data-ren>Rename' + (def.form ? ' / edit' : '') + '</button><button type="button" class="aab-b" data-dup>' + I.copy + 'Duplicate</button><button type="button" class="aab-b bad" data-del>Remove</button></div>';
+    box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { if (!b.disabled && setFormat(it, b.dataset.v)){ FX().toast('Now showing as ' + VIZ_NAME[b.dataset.v].toLowerCase(), 'ok'); setTimeout(() => { this.mount(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60); } }));
+    box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.z; if (it.cols === n) return; remember(); it.cols = n; it.size = sizes.find(z => z[2] === n)[0]; it.x = Math.min(it.x || 0, 12 - n); saved(); redrawBoard(); this.mount(); }));
+    const el = () => ED.v.querySelector('.rp-w[data-id="' + it.id + '"]');
+    box.querySelector('[data-fit]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-rz="s"]'); if (b) b.dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); });
+    const fp = box.querySelector('[data-fullp]'); if (fp) fp.addEventListener('click', () => { remember(); delete it.hm; saved(); redrawBoard(); this.mount(); });
+    box.querySelector('[data-ren]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-cfg]'); if (b) b.click(); });
+    box.querySelector('[data-del]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-del]'); if (b){ b.click(); setTimeout(() => { if (!D().items.some(i => i.id === it.id)){ this.sel = ''; this.tab = 'add'; this.mount(); } }, 80); } });
+    box.querySelector('[data-dup]').addEventListener('click', () => {
+      remember(); const cp = JSON.parse(JSON.stringify(it)); cp.id = A.newItem(it.type).id; cp.y = it.y + it.h + 1; cp.__new = 1; D().items.push(cp); saved(); redrawBoard(); this.sel = cp.id; setTimeout(() => this.mount(), 120); FX().toast('Duplicated', 'add');
+    });
+  }
+};
+
+/* ---------- panel styles ---------- */
+if (!document.getElementById('aabLibCss')){
+  const st = document.createElement('style'); st.id = 'aabLibCss';
+  st.textContent = `
+.aab{overflow:clip !important}
+.aab-body.has-lib{grid-template-columns:200px minmax(0,1fr) 300px !important}
+.aab-lib{background:#fff;border-left:1px solid var(--ln);position:sticky;top:calc(var(--topnav-h,54px) + 6px);align-self:start;max-height:calc(100vh - var(--topnav-h,54px) - 12px);display:flex;flex-direction:column;min-height:0;animation:aabLibIn .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes aabLibIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+.aab-lib[hidden]{display:none !important}
+.aab-lt{display:flex;align-items:center;gap:4px;padding:10px 10px 0;border-bottom:1px solid var(--ln2)}
+.aab-lt > button[data-lt]{flex:1;border:0;background:none;padding:9px 4px 11px;font:600 12.5px inherit;font-family:inherit;color:var(--ink3);border-bottom:2px solid transparent;cursor:pointer;transition:color .15s,border-color .15s}
+.aab-lt > button[data-lt].on{color:var(--ink);border-bottom-color:var(--blk)}
+.aab-lt > button[data-lt]:disabled{opacity:.45;cursor:default}
+.aab-lb{padding:12px;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+.aab-ls{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:9px;padding:0 10px;height:36px;color:var(--ink3);transition:border-color .15s,box-shadow .15s}
+.aab-ls:focus-within{border-color:#c9cdd2;box-shadow:0 0 0 3px rgba(23,22,20,.06)}
+.aab-ls input{border:0 !important;outline:0;flex:1;min-width:0;font:inherit;color:var(--ink);background:transparent !important;height:34px !important;padding:0 !important;box-shadow:none !important;border-radius:0 !important}
+.aab-lk{display:flex;gap:4px;margin:10px 0 0;padding:3px;background:var(--bg);border-radius:9px}
+.aab-lk button{flex:1;border:0;background:none;border-radius:7px;padding:6px 4px;font:600 11.5px inherit;font-family:inherit;color:var(--ink2);cursor:pointer;transition:background .15s,color .15s,box-shadow .15s;white-space:nowrap}
+.aab-lk button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.aab-lk.sz{margin-top:6px}
+.aab-lsrc{display:flex;gap:6px;overflow-x:auto;margin:10px -12px 2px;padding:0 12px 6px;scrollbar-width:none}
+.aab-lsrc::-webkit-scrollbar{display:none}
+.aab-lsrc button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);background:#fff;border-radius:999px;padding:5px 10px;font:500 11.5px inherit;font-family:inherit;color:var(--ink2);cursor:pointer;transition:border-color .15s,background .15s}
+.aab-lsrc button.on{border-color:var(--blk);color:var(--ink);background:#fafafa}
+.aab-lsrc img,.aab-lsrc svg{width:14px;height:14px}
+.aab-ll{margin-top:8px}
+.aab-lg{margin-top:12px}
+.aab-lgh{display:flex;align-items:center;gap:7px;font:600 10.5px inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:0 2px 6px}
+.aab-lgh em{margin-left:auto;font-style:normal;text-transform:none;letter-spacing:0;font-weight:500;color:#b0b6bc}
+.aab-lb .aab-li{min-height:0 !important;margin:0 0 2px !important}
+.aab-li{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:#fff;border-radius:10px;padding:8px 8px 8px 6px;font:500 12.5px inherit;font-family:inherit;color:var(--ink);cursor:grab;transition:background .15s,border-color .15s,transform .15s,box-shadow .15s}
+.aab-li:hover{background:#fafbfb;border-color:var(--ln);box-shadow:0 4px 12px -8px rgba(0,0,0,.25)}
+.aab-li:active{cursor:grabbing;transform:scale(.985)}
+.aab-li.off{opacity:.6}
+.aab-li.drag{opacity:.4}
+.aab-li .aab-vz{flex:none;width:30px;height:30px;border-radius:8px;background:var(--bg);display:grid;place-items:center;color:var(--ink2)}
+.aab-li .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aab-li .aab-grip{opacity:0;color:var(--ink3);transition:opacity .15s}
+.aab-li:hover .aab-grip{opacity:1}
+.aab-dragimg{position:fixed;top:-200px;left:0;width:240px;background:#fff !important;border:1px solid var(--ln,#EBEDF0) !important;box-shadow:0 14px 30px -12px rgba(0,0,0,.35) !important;border-radius:10px}
+.aab-lhint,.aab-lnote{font-size:11.5px;color:var(--ink3);line-height:1.5;margin:12px 2px 0}
+body.aab-dragging .aab-sheet{outline:2px dashed rgba(23,22,20,.12);outline-offset:6px}
+.aab-dropline{position:fixed;height:4px;margin-top:-2px;border-radius:4px;background:#E87722;box-shadow:0 0 0 4px rgba(232,119,34,.18);z-index:2000;pointer-events:none;opacity:0;transition:left .12s cubic-bezier(.2,.8,.2,1),top .12s cubic-bezier(.2,.8,.2,1),width .12s,opacity .12s}
+.aab-dropline.on{opacity:1}
+.aab-dropline span{position:absolute;left:50%;top:-26px;transform:translateX(-50%);background:#E87722;color:#fff;font:600 11px Inter,sans-serif;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.aab-sh2{display:flex;align-items:center;gap:10px;padding:4px 2px 4px}
+.aab-sh2 b{display:block;font-size:13.5px;line-height:1.3}
+.aab-sh2 small{display:block;color:var(--ink3);font-size:11.5px;margin-top:1px}
+.aab-fmt{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.aab-fmt button{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--ln);background:#fff;border-radius:10px;padding:9px 2px 7px;color:var(--ink2);cursor:pointer;transition:border-color .15s,background .15s,transform .15s,color .15s}
+.aab-fmt button small{font-size:9.5px;font-weight:600;letter-spacing:.01em}
+.aab-fmt button:hover:not(:disabled){border-color:#bfc4c9;transform:translateY(-1px)}
+.aab-fmt button.on{border-color:var(--blk);background:var(--blk);color:#fff}
+.aab-fmt button:disabled{opacity:.32;cursor:not-allowed}
+.aab-lacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px;padding-top:14px;border-top:1px solid var(--ln2)}
+.aab-lacts .bad{color:#c2302e}
+.aab-libt.on{background:var(--bg)}
+
+/* the widget's own buttons: one small floating row on hover, never wrapping into the title */
+.aab .rp.editing .rp-w > .rp-wh{position:static}
+.aab .rp.editing .rp-w .rp-acts{position:absolute;top:8px;right:8px;z-index:7;display:flex;flex-wrap:nowrap;align-items:center;gap:2px;padding:3px;background:#fff;border:1px solid var(--ln);border-radius:10px;box-shadow:0 8px 22px -12px rgba(0,0,0,.3);opacity:0;transform:translateY(-3px);pointer-events:none;transition:opacity .16s,transform .16s cubic-bezier(.2,.8,.2,1)}
+.aab .rp.editing .rp-w:hover .rp-acts,.aab .rp.editing .rp-w.aab-picked .rp-acts,.aab .rp.editing .rp-w:focus-within .rp-acts{opacity:1;transform:none;pointer-events:auto}
+.aab .rp.editing .rp-w .rp-acts .rp-ib{margin:0 !important;border:0 !important;background:transparent !important;box-shadow:none !important;height:26px !important;padding:0 8px !important;border-radius:7px !important;font-size:11.5px !important;white-space:nowrap}
+.aab .rp.editing .rp-w .rp-acts .rp-ib:hover{background:var(--bg) !important}
+.aab .rp.editing .rp-w .rp-acts .rp-ib:has(select){display:none !important}
+.aab .rp.editing .rp-w.nar .rp-acts [data-fit]{display:none !important}
+body.rp-moving .aab .rp-acts,body.rp-resizing .aab .rp-acts{opacity:0 !important}
+.rp-w.aab-picked{box-shadow:0 0 0 2px #171614,0 14px 34px -22px rgba(0,0,0,.35) !important}
+.aab:not(.preview) .rp.editing .rp-w{cursor:pointer}
+@media (max-width:1180px){.aab-body.has-lib{grid-template-columns:minmax(0,1fr) 280px !important}.aab-body.has-lib .aab-pages{display:none}}
+@media (max-width:900px){.aab-body.has-lib{grid-template-columns:1fr !important}.aab-lib{position:static;max-height:none}}
+`;
+  document.head.appendChild(st);
+}
+
+window.EDGE_aaBuilder = {draw, openPicker, pages: () => pageList(), fitNext: () => { ED.fitOnce = true; }, formatsOf, setFormat: (it, v) => setFormat(it, v), lib: Lib};
 })();

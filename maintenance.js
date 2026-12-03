@@ -890,5 +890,5 @@ document.addEventListener('keydown', e => {
 
 /* Coming into Web Maintenance always starts on the overview. */
 const home = () => { setView({site: ''}); render(); };
-window.EDGE_maint = {render, home, open: openSite, add: () => addSite(), due: () => dueSites().map(c => c.name), notify: () => notifyDue(true), sites, statusOf};
+window.EDGE_maint = {render, home, open: openSite, where: () => view.site || '', add: () => addSite(), due: () => dueSites().map(c => c.name), notify: () => notifyDue(true), sites, statusOf};
 })();

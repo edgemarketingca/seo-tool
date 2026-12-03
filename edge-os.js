@@ -301,7 +301,7 @@ function hubHtml(){
         '<div><div class="osh-big sm">' + count(R.sched.length) + '<span>client reports scheduled for the next send</span></div>' +
         '<div class="osh-sheets">' + (R.sched.length ? R.sched.slice(0, 5) : seoClients().slice(0, 3)).map((c, i) => '<span style="--i:' + i + '">' + logoHtml(logoOf(c), c.name) + '<i></i><i></i></span>').join('') + '</div></div></div>' +
         '<span class="osh-go">Open Reporting <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>' +
-    '</div><div class="osh-kbd"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> jump straight in · <kbd>Alt</kbd>+<kbd>H</kbd> comes back here · <kbd>T</kbd> opens your tasks</div>';
+    '</div>';
 }
 const prevYmN = (m, n) => { let x = m; for (let i = 0; i < n; i++) x = prevYm(x); return x; };
 function buildHub(){
@@ -1616,6 +1616,6 @@ function boot(){
   const markAds = () => { tree.querySelectorAll('.rail-folder').forEach(w => { const n = w.querySelector('.folder-name'); w.classList.toggle('os-adsfolder', !!(n && n.textContent === ADS_FOLDER)); }); };
   if (tree){ new MutationObserver(markAds).observe(tree, {childList: true}); markAds(); }
 }
-window.EDGE_OS = {renders, go: (s, sub) => go(s, sub), section: () => section, fx: FX, channels: Channels, attention: Attention, board: Board, tasks: Tasks, reporting: Reporting, reportHome: Home, template: TEMPLATE, mailer: Mailer, setGbpLink: (sc, gc) => setGbpLink(sc, gc), repaintHub: () => paintHub(false)};
+window.EDGE_OS = {renders, go: (s, sub) => go(s, sub), section: () => section, fx: FX, channels: Channels, attention: Attention, board: Board, tasks: Tasks, reporting: Reporting, reportHome: Home, reportOpen: id => { if (id) Picker.pick(id); }, template: TEMPLATE, mailer: Mailer, setGbpLink: (sc, gc) => setGbpLink(sc, gc), repaintHub: () => paintHub(false)};
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

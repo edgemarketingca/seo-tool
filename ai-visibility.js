@@ -1376,7 +1376,13 @@ function apiGet(base, params){
   const url = base + (base.indexOf('?') > -1 ? '&' : '?') + qs;
   if (inflight[url]) return inflight[url];
   const p = (async () => {
-    const res = await fetch(url, {redirect:'follow'});
+    /* Apps Script can hang; never leave a widget spinning for ever. */
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const to = ac ? setTimeout(() => ac.abort(), 90000) : 0;
+    let res;
+    try{ res = await fetch(url, ac ? {redirect:'follow', signal: ac.signal} : {redirect:'follow'}); }
+    catch(e){ if (e && e.name === 'AbortError') throw new Error('The tracker took too long to answer. Try again in a moment.'); throw e; }
+    finally{ clearTimeout(to); }
     if (!res.ok) throw new Error('The tracker answered with HTTP ' + res.status + '.');
     const json = await res.json().catch(() => { throw new Error('The tracker did not return data. Check the web app is deployed with access set to Anyone.'); });
     if (json && json.error) throw new Error(json.error === 'unauthorized' ? 'The tracker did not accept this key.' : json.error);

@@ -226,6 +226,16 @@ function styles(){
 .rp-rz.e::after{top:30%;bottom:30%;left:4px;width:4px;} .rp-rz.s::after{left:30%;right:30%;top:4px;height:4px;}
 .rp-rz:hover::after,.rp-w.resizing .rp-rz::after{opacity:1;}
 .rp-w.resizing{box-shadow:0 0 0 2px var(--a-brand),0 18px 40px -18px rgba(20,28,36,.35);transition:none;}
+.rp-ib select{appearance:none;-webkit-appearance:none;border:0 !important;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2366717a' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0 center !important;font:inherit;color:inherit;padding:0 14px 0 0 !important;margin:0;height:auto !important;min-height:0 !important;line-height:inherit;box-shadow:none !important;border-radius:0 !important;cursor:pointer;outline:0;width:auto !important}
+.rp-ib:has(select){padding-right:8px}
+.rp-grid.free.rp-guides{background-image:repeating-linear-gradient(90deg,rgba(232,119,33,.055) 0,rgba(232,119,33,.055) calc((100% - 192px) / 12),transparent calc((100% - 192px) / 12),transparent calc((100% - 192px) / 12 + 16px));background-size:calc(100% + 16px) 100%;}
+.rp-grid.free > .rp-w.moving{transform:scale(1.012) rotate(-.2deg);transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s !important;will-change:left,top}
+.rp-grid.free > .rp-w.rp-landing{transition:left .38s cubic-bezier(.2,.9,.25,1.08),top .38s cubic-bezier(.2,.9,.25,1.08),transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s !important}
+.rp-grid.free > .rp-w.resizing{will-change:width,height}
+.rp-ph{transition:left .2s cubic-bezier(.2,.8,.2,1),top .2s cubic-bezier(.2,.8,.2,1),width .2s cubic-bezier(.2,.8,.2,1),height .2s cubic-bezier(.2,.8,.2,1) !important}
+.rp-slow{display:block;margin-top:10px;font:500 12px var(--ui,Inter,sans-serif);color:#8a949b;text-align:center;animation:rpFadeIn .4s both}
+@keyframes rpFadeIn{from{opacity:0}to{opacity:1}}
+.rp-retry{margin-left:6px;font:600 12px var(--ui,Inter,sans-serif);padding:4px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 .rp-rzbadge{position:absolute;right:10px;bottom:10px;background:var(--a-ink);color:#fff;font:600 11px var(--ui,Inter,sans-serif);padding:3px 8px;border-radius:7px;z-index:4;pointer-events:none;}
 body.rp-resizing{user-select:none;cursor:nwse-resize;}
 .rp-brand{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap;}
@@ -4719,7 +4729,14 @@ function renderBoard(root, o){
     grid.style.height = items.length ? (Math.max(sb, ...items.map(i => i.y + i.h)) + 4) + 'px' : '';
   };
   function layoutAll(){ items.forEach(it => place(elOf(it), it)); setGridH(); }
+  /* A cover page fills its whole page, unless someone has sized it by hand (hm). */
+  function fitCovers(){
+    if (!isPaged()) return;
+    const full = Math.floor((minPageH() - PG_HEAD - PG_FOOT) / SNAP) * SNAP;
+    items.forEach(it => { if (it.type === 'cover' && !it.hm && full > 300 && it.h !== full){ it.h = full; it.cols = 12; it.x = 0; it.size = 'xl'; } });
+  }
   function ensureLayout(){
+    fitCovers();
     items.forEach(normPos);
     packNew(items);
     compact(items, null);
@@ -4827,7 +4844,16 @@ function renderBoard(root, o){
 
     /* data */
     const needs = def.needs || [];
-    const load = () => Promise.all(needs.map(n => ctx.get(n).then(v => [n, v], e => [n, null, e]))).then(res => {
+    const LIMIT = 45000;
+    const timed = (n) => new Promise(res => {
+      let settled = false;
+      const t = setTimeout(() => { if (!settled){ settled = true; res([n, null, new Error('This is taking longer than usual: the data source didn’t answer in time.')]); } }, LIMIT);
+      ctx.get(n).then(v => { if (!settled){ settled = true; clearTimeout(t); res([n, v]); } }, e => { if (!settled){ settled = true; clearTimeout(t); res([n, null, e]); } });
+    });
+    let slowT = 0;
+    const load = () => { clearTimeout(slowT); slowT = setTimeout(() => { const l = body.querySelector('.rp-load'); if (l && !l.querySelector('.rp-slow')) l.insertAdjacentHTML('beforeend', '<span class="rp-slow">Still reading…</span>'); }, 6000);
+      return Promise.all(needs.map(timed)).then(res => {
+      clearTimeout(slowT);
       if (!body.isConnected) return;
       const D = {}, errs = [];
       res.forEach(r => { D[r[0]] = r[1]; if (r[2]) errs.push(r[2]); });
@@ -4837,7 +4863,8 @@ function renderBoard(root, o){
       try{ def.render(body, ctx, it, D); }
       catch(err){ console.warn('widget', it.type, err); body.innerHTML = '<div class="rp-err">This widget couldn’t draw: ' + esc(err.message) + '</div>'; }
       if (it.h || free) body.querySelectorAll('.aiv-scroll').forEach(x => { x.style.maxHeight = 'none'; });
-    });
+      body.querySelectorAll(':scope > .rp-err').forEach(er => { if (er.querySelector('.rp-retry')) return; er.insertAdjacentHTML('beforeend', ' <button type="button" class="rp-retry">Try again</button>'); er.querySelector('.rp-retry').addEventListener('click', ev => { ev.stopPropagation(); body.innerHTML = '<div class="rp-load"><span class="aiv-spin"></span></div>'; load(); }); });
+    }); };
     load();
     /* A newer copy of this widget's data arrived (see swr): draw it again, unless it is being edited. */
     const fresh = e => {
@@ -5031,24 +5058,30 @@ function renderBoard(root, o){
       }
       autoScroll(ev);
     };
-    const begin = () => { moved = true; el.classList.add('moving'); document.body.classList.add('rp-moving'); ph = ghost(it); };
+    const begin = () => { moved = true; el.classList.add('moving'); document.body.classList.add('rp-moving'); grid.classList.add('rp-guides'); ph = ghost(it); };
     const finish = () => {
+      grid.classList.remove('rp-guides');
+      el.classList.add('rp-landing'); setTimeout(() => el.classList.remove('rp-landing'), 420);
       el.classList.remove('moving', 'placing'); document.body.classList.remove('rp-moving');
       el.style.left = ''; el.style.top = '';
       if (ph) ph.remove();
       compact(items, null); items.sort(byPos); layoutAll(); commit();
     };
     const restore = () => {
+      grid.classList.remove('rp-guides');
       items.forEach((x, i) => { x.x = snap[i].x; x.y = snap[i].y; });
       el.classList.remove('moving', 'placing'); document.body.classList.remove('rp-moving');
       el.style.left = ''; el.style.top = ''; if (ph) ph.remove(); layoutAll();
     };
+    let raf = 0, lastEv = null;
     const onMove = ev => {
       if (!moved){ if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return; begin(); }
-      follow(ev);
+      lastEv = ev;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (lastEv && moved) follow(lastEv); });
     };
     const onUp = () => {
       document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
+      if (raf){ cancelAnimationFrame(raf); raf = 0; if (lastEv && moved) follow(lastEv); }
       if (moved){ finish(); return; }
       if (viaHandle) pickUp();
     };
@@ -5081,12 +5114,14 @@ function renderBoard(root, o){
     let moved = false;
     const badge = document.createElement('div'); badge.className = 'rp-rzbadge'; el.appendChild(badge);
     const show = () => { badge.textContent = it.cols + ' of 12 wide · ' + it.h + 'px tall'; };
-    el.classList.add('resizing'); document.body.classList.add('rp-resizing'); show();
+    el.classList.add('resizing'); document.body.classList.add('rp-resizing'); grid.classList.add('rp-guides'); show();
     /* The widget follows the pointer pixel by pixel; a faint outline shows the size it
        will settle on (whole columns, 10 px steps), and on release it glides into it. */
     let ph = null;
     const maxW = (12 - it.x) * (colW + GAP) - GAP;
-    const move = ev => {
+    let rzRaf = 0, rzEv = null;
+    const move = ev => { rzEv = ev; if (!rzRaf) rzRaf = requestAnimationFrame(() => { rzRaf = 0; if (rzEv) step(rzEv); }); };
+    const step = ev => {
       if (!moved){ moved = true; ph = ghost(it); ph.classList.add('rz'); }
       const w = Math.max(colW, Math.min(maxW, r0.width + (ev.clientX - e.clientX))), hpx = Math.max(80, r0.height + (ev.clientY - e.clientY));
       if (dir !== 's') el.style.width = w + 'px';
@@ -5106,12 +5141,15 @@ function renderBoard(root, o){
     };
     const end = () => {
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+      if (rzRaf){ cancelAnimationFrame(rzRaf); rzRaf = 0; if (rzEv) step(rzEv); }
+      grid.classList.remove('rp-guides');
       if (ph){ ph.remove(); ph = null; }
       /* drop the pixel size: the transition carries it into the snapped size */
       el.classList.add('rp-settling'); el.style.width = ''; el.style.height = '';
       setTimeout(() => el.classList.remove('rp-settling'), 320);
       el.classList.remove('resizing'); document.body.classList.remove('rp-resizing'); badge.remove();
       if (!moved || (it.cols === c0 && it.h === h0)) return;
+      if (it.type === 'cover') it.hm = 1;
       const near = Object.keys(SIZE_COLS).find(k => SIZE_COLS[k] === it.cols);
       it.size = near || (it.cols <= 3 ? 's' : it.cols <= 4 ? 'm' : it.cols <= 8 ? 'l' : 'xl');
       compact(items, null); items.sort(byPos); layoutAll(); commit();
