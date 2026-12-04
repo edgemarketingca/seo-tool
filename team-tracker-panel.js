@@ -102,7 +102,7 @@ function open(){
   if (!frame){
     frame = document.createElement('iframe');
     frame.title = 'SEO team tracker';
-    frame.src = 'team-tracker.html?v=9';
+    frame.src = 'team-tracker.html?v=10';
     frame.addEventListener('load', () => {
       const l = $('trkLoad'); if (l) l.classList.add('gone');
       /* Escape inside the tracker closes the panel too, unless one of its own dialogs is open. */

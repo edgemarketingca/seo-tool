@@ -159,15 +159,48 @@ function parseFleet(html, name){
   return out;
 }
 
-/* ---------- a deep audit's "Pages to fix" ---------- */
+/* ---------- a deep audit's "Pages to fix" ----------
+   Each row is [kind, page, issue]: c content, s schema, m meta, t speed/technical, g citations.
+   The Citations section has no Pages to fix: it has a Check | Result table (Claimed, Rating ≥4.0,
+   Services aligned, NAP matches site, Photos ≥20). Its failing checks become g rows, and so does a
+   "Watch:" note, so the Content sweep's Citations step can say what to fix like the other steps. */
+const PARSER = 3;   /* bump when parseAudit or parseMetrics reads more, so the next sync re-reads this month's audits */
 function parseAudit(html){
   const rows = [];
   let kind = 'c';
   for (const b of blocks(html)){
-    if (b.t === 'h' && b.level <= 2){ const t = b.text.toLowerCase(); kind = /schema/.test(t) ? 's' : /content/.test(t) ? 'c' : /meta/.test(t) ? 'm' : /speed|technical/.test(t) ? 't' : kind; continue; }
+    if (b.t === 'h' && b.level <= 2){ const t = b.text.toLowerCase(); kind = /citation|business profile/.test(t) ? 'g' : /schema/.test(t) ? 's' : /content/.test(t) ? 'c' : /meta/.test(t) ? 'm' : /speed|technical/.test(t) ? 't' : kind; continue; }
     if (b.t === 'table' && headerIs(b, 'Page')) b.rows.slice(1).forEach(r => { const p = clean(r[0] && r[0].text), i = clean(r[1] && r[1].text); if (p) rows.push([kind, p, i]); });
+    else if (kind === 'g' && b.t === 'table' && headerIs(b, 'Check')) b.rows.slice(1).forEach(r => { const c = clean(r[0] && r[0].text), res = clean(r[1] && r[1].text); if (c && /^fail/i.test(res)) rows.push(['g', c, res]); });
+    else if (kind === 'g' && b.t === 'p' && /^watch:/i.test(b.text)) rows.push(['g', 'Watch', clean(b.text.replace(/^watch:\s*/i, ''))]);
   }
   return rows;
+}
+
+/* ---------- a deep audit's Content metrics ----------
+   The Content section opens with a Metric | Value table: H1 quality, FAQ coverage, AI page summaries and
+   Word count in range, each a percentage ("23.1% of 13 eligible pages"). Kept per client so each Content
+   sweep step can be coloured by its own number (FAQs by FAQ coverage …), not just the Content pillar. */
+const METRIC_KEYS = [['faq', /faq/], ['summaries', /summar/], ['words', /word/], ['h1', /\bh1\b/]];
+function pct(v){
+  const t = clean(v);
+  let m = t.match(/(-?\d+(?:\.\d+)?)\s*%/); if (m) return +m[1];
+  m = t.match(/(\d+)\s*of\s*(\d+)/i); if (m && +m[2]) return Math.round(+m[1] / +m[2] * 1000) / 10;
+  return null;
+}
+function parseMetrics(html){
+  const out = {};
+  let inContent = false;
+  for (const b of blocks(html)){
+    if (b.t === 'h' && b.level <= 2){ inContent = /content/i.test(b.text) && !/sweep/i.test(b.text); continue; }
+    if (!inContent || b.t !== 'table' || !headerIs(b, 'Metric')) continue;
+    b.rows.slice(1).forEach(r => {
+      const label = norm(r[0] && r[0].text), v = pct(r[1] && r[1].text);
+      const k = METRIC_KEYS.find(([, re]) => re.test(label));
+      if (k && v != null && out[k[0]] == null) out[k[0]] = v;
+    });
+  }
+  return out;
 }
 
 /* ---------- card type for a Top 5 row ---------- */
@@ -360,18 +393,19 @@ async function run(o){
     }
 
     /* audit pages: only the audits that changed since the last read */
-    const seen = (prev.audits && prev.month === fleet.ym) ? prev.audits : {};
+    const seen = (prev.audits && prev.month === fleet.ym && prev.parser === PARSER) ? prev.audits : {};
     const modOf = {}; monthFiles.forEach(f => { modOf[f.id] = f.modifiedTime || ''; });
     const rows = Object.assign({}, (pagesDoc && pagesDoc.month === result.month && pagesDoc.rows) || {});
+    const metrics = Object.assign({}, (pagesDoc && pagesDoc.month === result.month && pagesDoc.metrics) || {});
     const auditsSeen = {};
     let changedPages = false;
     for (const [k, id] of Object.entries(auditOf)){
       auditsSeen[id] = modOf[id] || seen[id] || '';
       if (rows[k] && seen[id] && seen[id] === (modOf[id] || seen[id])) continue;
-      try{ rows[k] = parseAudit(await D.html(id)); changedPages = true; result.pages++; }
+      try{ const html = await D.html(id); rows[k] = parseAudit(html); metrics[k] = parseMetrics(html); changedPages = true; result.pages++; }
       catch(e){ log('Skipped the audit for ' + k + ': ' + e.message); }
     }
-    if (changedPages || !pagesDoc || pagesDoc.month !== result.month) await pagesRef.set(enc({month: result.month, rows}));
+    if (changedPages || !pagesDoc || pagesDoc.month !== result.month) await pagesRef.set(enc({month: result.month, rows, metrics}));
 
     /* content sweep: doc links on each client, new sweeps join the table */
     if (sweepFolder){
@@ -422,7 +456,7 @@ async function run(o){
       }
     }
     result.ok = true;
-    await lockRef.set({lockUntil: 0, lastRun: Date.now(), month: fleet.ym, audits: auditsSeen, last: result, error: null}, {merge: true});
+    await lockRef.set({lockUntil: 0, lastRun: Date.now(), month: fleet.ym, audits: auditsSeen, parser: PARSER, last: result, error: null}, {merge: true});
     return result;
   }catch(e){
     await lockRef.set({lockUntil: 0, lastRun: Date.now(), error: {msg: e.message, code: e.code || '', at: Date.now()}}, {merge: true}).catch(() => {});
@@ -430,5 +464,5 @@ async function run(o){
   }
 }
 
-root.EdgeTrackerSync = {run, parseFleet, parseAudit, splitClients, nameScore, DEFAULT_ROOT};
+root.EdgeTrackerSync = {run, parseFleet, parseAudit, parseMetrics, splitClients, nameScore, DEFAULT_ROOT};
 })(typeof window !== 'undefined' ? window : globalThis);
