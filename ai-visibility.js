@@ -1863,7 +1863,7 @@ function draw(v, c, feed, info){
     runMenuHtml(tracking) +
     '<button class="aiv-btn go" type="button" data-aiv-share>Share report</button>' +
     '<button class="aiv-btn" type="button" data-aiv-conn title="Tracker connection" aria-label="Tracker connection">⚙</button>';
-  const top = '<div data-aiv-runbox></div><div data-aiv-sharebox></div>' + (!tracking.ga4
+  const top = '<div data-aiv-runbox></div><div data-aiv-sharebox></div>' + (window.EDGE_claude ? '<div data-crhost="aivis" data-crcompact data-crtitle="Monthly AI visibility check">' + EDGE_claude.panel(['aivis'], {compact: true, title: 'Monthly AI visibility check'}) + '</div>' : '') + (!tracking.ga4
     ? '<div class="aiv-note">GA4 isn’t matched for ' + esc(domain) + ' yet. The tracker looks for a GA4 web stream with this website each week; you can also type the property number into the Clients tab of the tracker sheet.</div>'
     : '');
 

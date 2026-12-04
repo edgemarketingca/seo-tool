@@ -779,6 +779,8 @@ const SeoHome = {
     B.toggle('eds-tab-dash', on && !!c && this.tab === 'dash');
     B.toggle('eds-tab-seo', on && !!c && this.tab === 'seo');
     B.toggle('eds-tab-other', on && !!c && this.tab === 'other');
+    /* the client bar (All clients · Dashboard · SEO) belongs to an open SEO client only: never in Reporting or anywhere else */
+    const sb = $('edsSeoBar'); if (sb) sb.hidden = !(on && c);
     if (!on) return;
     if (!c){ this.paintGrid(force); return; }
     if (state.activeSeoClientId !== c.id){ state.activeSeoClientId = c.id; seoRender(); }
@@ -893,8 +895,10 @@ const SeoHome = {
     let list = all.filter(c => this.folder === 'inactive' ? inactive(c) : !inactive(c));
     if (this.folder !== 'active' && this.folder !== 'inactive') list = list.filter(c => c.folderId === this.folder);
     if (q) list = list.filter(c => [c.name, c.website, c.projectLead].some(v => String(v || '').toLowerCase().indexOf(q) > -1));
+    const GR = window.EDGE_groups;
+    if (GR) list = list.filter(c => GR.labelOk('seo', c));
     list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-    const sig = this.folder + '|' + q + '|' + (this.editing ? 'E' + [...this.picked].join() : '') + '|' + list.map(c => c.id + c.name + c.logoUrl + (c.keywords || []).length + lastScan(c) + c.status + c.folderId).join(',') + folders.length;
+    const sig = (GR ? JSON.stringify((state.settings || {}).clientLabels || {}) + GR.view('seo').l : '') + this.folder + '|' + q + '|' + (this.editing ? 'E' + [...this.picked].join() : '') + '|' + list.map(c => c.id + c.name + c.logoUrl + (c.keywords || []).length + lastScan(c) + c.status + c.folderId).join(',') + folders.length;
     if (!force && sig === this.sig) return;
     this.sig = sig;
     let tot = 0, p1 = 0, locs = 0;
@@ -911,9 +915,10 @@ const SeoHome = {
         '<div class="eds-sc-top"><span class="eds-lg">' + (src ? '<img alt="" src="' + esc(src) + '" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'b\'),{textContent:\'' + esc(initials(c.name)) + '\'}))">' : '<b>' + esc(initials(c.name)) + '</b>') + '</span>' +
         '<div class="eds-sc-n"><h3>' + esc(c.name || 'Untitled') + '</h3><small>' + esc(normDomain(c.website) || 'No website yet') + (c.projectLead ? ' · ' + esc(c.projectLead) : '') + '</small></div>' +
         (tabFolder ? folderTag(tabFolder) : '<span class="eds-tag st' + (/pause|onboard|inactive/i.test(st) ? ' warn' : '') + '"><i></i>' + esc(st) + '</span>') + '</div>' +
+        (GR && GR.labelsOf(c).length ? '<div class="eds-sc-lbs">' + GR.tags('seo-lbl', c).replace(/<span class="grp-fd"[\s\S]*?<\/span>/, '') + '</div>' : '') +
         '<div class="eds-sc-fig"><div><b>' + u.kws + '</b><small>keywords</small></div><div><b>' + u.top10 + '<span>/' + u.locs + '</span></b><small>on page one</small></div><div><b>' + (u.top3 || 0) + '</b><small>top 3</small></div></div>' +
         '<div class="eds-sc-bar"><i style="width:' + pct + '%"></i></div>' +
-        '<div class="eds-sc-foot"><span class="eds-sc-ls">' + (ls ? 'Pulled ' + esc(fmtDate(ls)) : 'Not scanned yet') + '</span><span class="eds-minis">' + dot('gbp', !!u.gbp, 'Business Profile') + dot('ads', u.ads.length > 0, 'Google Ads') + dot('maint', !!u.maint, 'Web Maintenance') + dot('report', !!u.report, 'Monthly report') + '</span></div></article>';
+        '<div class="eds-sc-foot"><span class="eds-sc-ls">' + (ls ? 'Pulled ' + esc(fmtDate(ls)) : 'Not scanned yet') + '</span><span class="eds-minis">' + dot('gbp', !!u.gbp, 'Business Profile') + dot('ads', u.ads.length > 0, 'Google Ads') + dot('maint', !!u.maint, 'Web Maintenance') + dot('report', !!u.report, 'Monthly report') + '</span>' + (GR && !this.editing ? GR.menuBtn(c) : '') + '</div></article>';
     };
     const top = keepTop && g.querySelector('[data-q]') === document.activeElement;
     g.innerHTML = '<div class="eds-uhero"><div><span class="eds-eyebrow"><i></i>01 · Strategy</span><h2>SEO clients</h2><p>Open a client to see what SEO needs for them and connect it, then work their keywords and AI visibility in one place.</p></div>' +
@@ -922,9 +927,11 @@ const SeoHome = {
         '<button type="button" class="eds-btn" data-more>More<svg class="eds-i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button type="button" class="eds-btn pri" data-new>' + ic('plus') + 'New client</button></div>' +
       '<div class="eds-chips">' + fchips + '<button type="button" class="eds-newf" data-newf title="New folder (or drop a client here to start one)">' + ic('plus') + 'Folder</button>' +
         '<span class="eds-chips-sp"></span><button type="button" class="eds-editl' + (this.editing ? ' on' : '') + '" data-editl title="Pick several clients, then drag them onto a folder">' + (this.editing ? 'Done' : 'Edit list') + '</button></div>' +
+      (GR ? GR.labelRow('seo', {items: all.filter(c => !inactive(c)).map(c => ({c}))}) : '') +
       (this.editing ? '<div class="eds-edithint">Click clients to pick them, then drag onto a folder above. ' + (this.picked.size ? '<b>' + this.picked.size + ' picked</b> · <button type="button" class="eds-lnk" data-unpick>clear</button>' : '') + '</div>' : '<div class="eds-edithint quiet">Tip: drag a client onto a folder to file it.</div>') +
       '<div class="eds-sgrid' + (this.editing ? ' editing' : '') + '">' + list.map(card).join('') + (this.folder === 'active' && !q ? '<button type="button" class="eds-add" data-new><span class="pl">' + ic('plus') + '</span>New client<small style="font-weight:500;color:var(--soft)">Keywords, Business Profile, connections</small></button>' : '') + (!list.length ? '<div class="eds-empty">No clients here.</div>' : '') + '</div>';
     if (top){ const i = g.querySelector('[data-q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    if (GR) GR.wire(g, 'seo', () => { this.sig = ''; this.paintGrid(true); });
   }
 };
 /* Anything else that opens a client (the app's own list, its mode buttons, a link
@@ -1055,6 +1062,7 @@ const GbpHome = {
     if (on && this.grid && now !== this.at && state.view === 'focus' && state.activeGbpId) this.grid = false;
     B.toggle('eds-gbp-grid', on && this.grid);
     B.toggle('eds-gbp-open', on && !this.grid);
+    const gb = $('edsGbpBar'); if (gb) gb.hidden = !(on && !this.grid);
     if (!on) return;
     if (this.grid){ this.paint(force); this.moveAdd(); }
     else this.paintBack();
@@ -1292,6 +1300,7 @@ const Social = {
       c.social = n; c.paidSocialOn = m.el.querySelector('[data-paid]').checked;
       try{ save(); }catch(e){}
       m.close(); toastMsg('Social accounts saved for ' + c.name, 'ok'); RLinks.repaint(); SeoHome.apply(true);
+      try{ if (window.EDGE_OS && EDGE_OS.section() === 'ads') EDGE_OS.renders.ads(); }catch(e){}
     });
   }
 };

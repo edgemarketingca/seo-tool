@@ -690,7 +690,8 @@ const Lib = {
   },
   /* ---------- Filter (widget-filters.js): saved in it.cfg.flt ---------- */
   paintFilter(host, it, def){
-    const F = window.EDGE_wfilter, needs = def.needs || [], ctx = ED.ctx;
+    const F = window.EDGE_wfilter, ctx = ED.ctx;
+    const needs = (def.needs || []).concat(it.type === 'aa' && F && F.aaFromOk && F.aaFromOk(it.cfg) ? ['g4'] : []);
     if (!F || !ctx || !ctx.get) return;
     const tok = this._ft = {};
     const lim = n => new Promise(res => { const t = setTimeout(() => res([n, null]), 20000); ctx.get(n).then(v => { clearTimeout(t); res([n, v]); }, () => { clearTimeout(t); res([n, null]); }); });
@@ -837,7 +838,7 @@ body.aab-dragging .aab-sheet{outline:2px dashed rgba(23,22,20,.12);outline-offse
 body.rp-moving .aab .rp-acts,body.rp-resizing .aab .rp-acts{opacity:0 !important}
 
 /* the editor uses the whole width of the window */
-html body.aab-on:not(#_p1):not(#_p2) #seoStage > .panels{max-width:none !important;margin-left:0 !important;margin-right:0 !important;padding-left:20px !important;padding-right:20px !important}
+html body.aab-on.os-sec-report:not(.os-rhome):not(#_p1):not(#_p2) #seoStage > .panels{max-width:none !important;margin-left:0 !important;margin-right:0 !important;padding-left:20px !important;padding-right:20px !important}
 /* wider panel, wrapped source chips, folding groups, cards in columns when there's room */
 .aab-body.has-lib{grid-template-columns:200px minmax(0,1fr) clamp(320px,26vw,520px) !important}
 html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-ls input{border:0 !important;box-shadow:none !important;background:transparent !important;padding:0 !important;height:34px !important;border-radius:0 !important;outline:0 !important}

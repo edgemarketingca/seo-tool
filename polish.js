@@ -23,6 +23,41 @@ const $ = id => document.getElementById(id);
 const X = 'html body.os-on';   /* outranks the design layers without !important wars on every line */
 
 const css = `
+/* ---------- the SEO client bar never leaks into another pillar's top bar ---------- */
+.eds-sbar[hidden]{display:none !important}
+body:not(.os-sec-seo) .eds-sbar{display:none !important}
+
+/* ---------- Google Ads / Social: the search bar stands on its own, under the numbers ---------- */
+#adsStage .os-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:26px 0 4px;padding:12px 14px;background:#fff;border:1px solid #E8EBEE;border-radius:16px;box-shadow:0 10px 26px -22px rgba(16,24,40,.35)}
+.os-search{display:flex;align-items:center;gap:9px;height:40px;min-width:min(340px,100%);padding:0 13px;border:1px solid #E1E5E8;border-radius:11px;background:#FAFBFB;color:#8A949C;transition:border-color .15s,box-shadow .15s,background .15s}
+.os-search:focus-within{border-color:#0B7A85;background:#fff;box-shadow:0 0 0 4px rgba(11,122,133,.1)}
+.os-search svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+html body:not(#_p1):not(#_p2):not(#_p3) .os-search input{flex:1;min-width:0;border:0 !important;outline:0 !important;background:transparent !important;font:500 13.5px var(--ui,Inter,sans-serif) !important;color:#1E2A32 !important;height:38px !important;box-shadow:none !important;padding:0 !important;border-radius:0 !important;width:auto !important}
+html body:not(#_p1):not(#_p2):not(#_p3) .rh-q input{border:0 !important;outline:0 !important;background:transparent !important;box-shadow:none !important;padding:0 !important;border-radius:0 !important}
+.os-search.wide{width:100%;margin-bottom:10px}
+#adsStage .os-toolbar .os-btn{height:38px}
+#adsStage .os-acct-h{position:relative}
+html body #adsStage .os-head:has(+ [data-crhost]),html body #adsStage .os-head:has(+ .os-toolbar){min-height:0 !important;padding-bottom:34px !important}
+#adsStage .os-kpis + [data-crhost]{margin-top:18px}
+#adsStage .os-acct .grp-tags{margin:8px 0 0}
+.os-soc-nm{flex:1;min-width:0}
+.os-soc-nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-soc-nm .grp-tags{margin-top:4px}
+.os-soc-wait{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;border:1px dashed #DCE1E4;border-radius:12px;color:#6B7680;font-size:12.5px}
+.os-pickl{display:flex;flex-direction:column;gap:2px;max-height:56vh;overflow:auto;margin-bottom:12px}
+.os-pickl button{display:flex;align-items:center;gap:10px;border:0;background:none;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;font:500 13px var(--ui,Inter,sans-serif);color:#1E2A32}
+.os-pickl button:hover{background:#F4F6F7}
+.os-pickl button b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-pickl button small{color:#8A949C;font-size:11.5px}
+.rh-card .h .grp-mb{margin:-4px -6px 0 0}
+.rh-card .grp-tags{margin:-2px 0 10px}
+.eds-scard .eds-sc-foot .grp-mb{margin-left:2px;width:26px;height:26px}
+.eds-scard .eds-sc-foot{align-items:center}
+#seoStage .grp-bar.slim{margin:2px 0 10px}
+.eds-sc-lbs .grp-tags{margin:4px 0 0}
+.osh-checks{margin-top:18px}
+.osh-checks .cr-panel{margin:0}
+
 /* ---------- maps stay inside their own box ---------- */
 .leaflet-container{isolation:isolate;z-index:0}
 body.trk-open #appShell .leaflet-container{visibility:hidden}
@@ -178,11 +213,28 @@ function apply(w){
     if (w.trk) setTimeout(() => { const b = document.querySelector('.os-sub-trk'); if (b && !document.body.classList.contains('trk-open')) b.click(); }, 200);
     if (w.y > 0){
       /* content draws in over a moment; follow it down until the page is tall enough */
-      let n = 0; const go = () => { if (touched) return; if (document.documentElement.scrollHeight >= w.y + innerHeight * 0.5 || n > 25){ window.scrollTo({top: w.y, behavior: 'auto'}); return; } n++; setTimeout(go, 120); };
+      let n = 0; const go = () => { if (touched) return; if (document.documentElement.scrollHeight >= w.y + innerHeight * 0.5 || n > 25){ window.scrollTo({top: w.y, behavior: 'auto'}); pin(w.y); return; } n++; setTimeout(go, 120); };
       setTimeout(go, 150);
     }
     return true;
   }catch(e){ console.warn('where', e); return false; }
+}
+
+/* While the page is still drawing (maps, charts, panels above the spot), keep the restored spot:
+   the browser's scroll anchoring would otherwise push the view down each time something above grows.
+   Stops as soon as you scroll, click or type, or once the spot is reached and the page has been still for a while (12 s at most;
+   a page that is briefly too short to reach the spot keeps being held until it grows back). */
+let pinOff = null;
+function pin(y){
+  if (pinOff) pinOff();
+  const root = document.documentElement, prev = root.style.overflowAnchor; root.style.overflowAnchor = 'none';
+  let still = 0, lastH = root.scrollHeight, iv = 0, ro = null;
+  const fix = () => { if (touched) return stop(); if (Math.abs((window.scrollY || 0) - y) > 4 && root.scrollHeight >= y + innerHeight * 0.5) window.scrollTo({top: y, behavior: 'auto'}); };
+  const stop = () => { clearInterval(iv); if (ro) ro.disconnect(); root.style.overflowAnchor = prev; pinOff = null; };
+  try{ ro = new ResizeObserver(fix); ro.observe(document.body); }catch(e){}
+  const t0 = Date.now();
+  iv = setInterval(() => { const h = root.scrollHeight; still = h === lastH ? still + 1 : 0; lastH = h; fix(); if (touched || (still >= 12 && Math.abs((window.scrollY || 0) - y) <= 4) || Date.now() - t0 > 12000) stop(); }, 150);
+  pinOff = stop;
 }
 
 /* Once the workspace is up (after sign-in), put the screen back; again shortly after,
@@ -200,7 +252,7 @@ if (W0 && Date.now() - (W0.at || 0) < 12 * 3600 * 1000){
       const now = WHERE.read();
       const off = (W0.hub !== now.hub) || (!W0.hub && (W0.sec !== now.sec || (W0.sec === 'seo' && W0.mod !== now.mod) || (W0.sec === 'seo' && W0.mod === 'seo' && W0.seoTab && W0.seoTab !== now.seoTab) || (W0.sec === 'report' && W0.reportHome !== now.reportHome) || (W0.sec === 'seo' && W0.mod === 'gbp' && W0.gbpGrid !== now.gbpGrid)));
       if (off) apply(Object.assign({}, W0, {y: touched ? 0 : W0.y}));
-      else if (W0.y > 0 && Math.abs((window.scrollY || 0) - W0.y) > 40 && document.documentElement.scrollHeight >= W0.y + innerHeight * 0.5) window.scrollTo({top: W0.y, behavior: 'auto'});
+      else if (W0.y > 0 && Math.abs((window.scrollY || 0) - W0.y) > 40 && document.documentElement.scrollHeight >= W0.y + innerHeight * 0.5){ window.scrollTo({top: W0.y, behavior: 'auto'}); pin(W0.y); }
     }, t));
   };
   if (shell){ new MutationObserver(tryIt).observe(shell, {attributes: true, attributeFilter: ['class']}); }

@@ -27061,6 +27061,8 @@ function seoShowTab(v){
   $('seoview-dashboard').classList.toggle('on', seoActiveTab === 'dashboard');
   $('seoview-keywords').classList.toggle('on', seoActiveTab === 'keywords');
   $('seoview-embed').classList.toggle('on', isEmbed);
+  /* the report views are Reporting's: an SEO tab never shows them underneath */
+  ['seoview-rclient', 'seoview-rteam'].forEach(id => { const v = $(id); if (v) v.classList.remove('on'); });
   if (isEmbed && c){
     const d = seoDashById(c, seoActiveTab.slice(5));
     c.activeDashboardId = d ? d.id : null;
@@ -30162,24 +30164,26 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 })();
 </script>
 <link rel="stylesheet" href="aa-theme.css?v=3"/>
-<script src="ai-visibility.js?v=20261203c"></script>
+<script src="ai-visibility.js?v=20261204a"></script>
 <script src="ai-report2.js?v=15"></script>
 <script src="gsc-widgets.js"></script>
-<script src="reports.js?v=20261203d"></script>
-<script src="connections.js?v=20261106e"></script>
+<script src="reports.js?v=20261204a"></script>
+<script src="connections.js?v=20261204a"></script>
 <script src="edge-ui.js"></script>
 <script src="maintenance.js?v=20261203c"></script>
 <script src="report-nav.js?v=20261106b"></script>
-<script src="edge-os.js?v=15"></script>
+<script src="groups.js?v=1"></script>
+<script src="claude-runs.js?v=1"></script>
+<script src="edge-os.js?v=16"></script>
 <script src="team-tracker-sync.js?v=4"></script>
 <script src="team-tracker-panel.js?v=8"></script>
 <script src="team-tracker-basecamp.js?v=5"></script>
 <script src="edge-viz.js?v=3"></script>
 <script src="edge-serp-viz.js?v=4"></script>
 <script src="edge-wild.js?v=3"></script>
-<script src="edge-aa.js?v=9"></script>
-<script src="aa-mirror.js?v=4"></script>
-<script src="widget-filters.js?v=1"></script>
+<script src="edge-aa.js?v=11"></script>
+<script src="aa-mirror.js?v=6"></script>
+<script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>
 <style>/* Keyword report inside AgencyAnalytics (or any iframe): the whole report is its own scroll area.
    AgencyAnalytics' frame doesn't scroll, so the page itself can't; an element that scrolls still does,
@@ -30211,9 +30215,9 @@ html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;backgro
 <script src="calm.js?v=2"></script>
 <script src="quiet.js?v=2"></script>
 <script src="edge-premium.js?v=2"></script>
-<script src="edge-ds.js?v=10"></script>
+<script src="edge-ds.js?v=11"></script>
 <script src="gbp-preview.js?v=2"></script>
 <script src="smooth-nav.js?v=2"></script>
-<script src="polish.js?v=1"></script>
+<script src="polish.js?v=3"></script>
 </body>
 </html>

@@ -6595,6 +6595,8 @@ async function regenerate(v, c){
 }
 /* For the Reporting section (edge-os.js): build the AgencyAnalytics-style monthly report, publish it, read its link. */
 window.EdgeReportsApp = {
+  /* leaving Reporting: no report tab stays active (and keeps drawing) under another pillar */
+  leave: () => { if (activeTab) show(null); },
   W, G, metaOf, logo, glyph, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
   persistClient: c => { persist(c, 'client'); autoPublish(c); },
   persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), shareWidget: (c, it, p) => shareWidget(c, it, p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),

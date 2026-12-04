@@ -217,6 +217,26 @@ function drawTable(h, cfg, d){
     (cfg.totals ? '<tfoot><tr>' + cols.map((k, i) => '<td' + (isNum(k) ? ' class="n"' : '') + '>' + (i === 0 ? 'Totals' : isNum(k) ? esc(fmtVal(k, totalOf(d, k), cfg.cur)) : '') + '</td>').join('') + '</tr></tfoot>' : '') + '</table></div>';
 }
 
+/* Rows for a GA4 events widget from the tool's GA4 report, limited to where the visits came from.
+   g4.events: [date, channel, source / medium, campaign, event, count] (every event);
+   older trackers only send g4.conv: [date, channel, source, event, page, count] (key events). */
+function fromRows(cfg, flt, g4, R){
+  const FL = window.EDGE_wfilter; if (!g4 || !FL) return null;
+  const all = Array.isArray(g4.events), since = R && R.since, end = R && R.end;
+  const rows = all ? g4.events.map(r => ({d: r[0], ch: r[1], src: r[2], ev: r[4], n: r[5]})) : (g4.conv || []).map(r => ({d: r[0], ch: r[1], src: r[2], ev: r[3], n: r[5]}));
+  const evDim = cfg.dim && /event/i.test(cfg.dim) ? cfg.dim : '';
+  const pickEv = (flt.aa && evDim && flt.aa[evDim]) || flt.ev || [];
+  const ok = rows.filter(r => (!since || (r.d >= since && r.d <= end)) && flt.from.indexOf(FL.cameFrom(r.ch, r.src)) > -1 && (!pickEv.length || pickEv.indexOf(r.ev) > -1));
+  if (!ok.length) return null;
+  const metric = cfg.metric || (cfg.f || []).find(x => x !== cfg.dim && x !== 'date' && !/_id$/.test(x)) || 'event_count';
+  if (evDim){
+    const by = {}; ok.forEach(r => { by[r.ev] = (by[r.ev] || 0) + r.n; });
+    const out = Object.keys(by).map(k => ({[evDim]: k, [metric]: by[k]})).sort((a, b) => b[metric] - a[metric]);
+    return {rows: cfg.lim ? out.slice(0, +cfg.lim) : out, totals: null};
+  }
+  const byD = {}; ok.forEach(r => { byD[r.d] = (byD[r.d] || 0) + r.n; });
+  return {rows: Object.keys(byD).sort().map(k => ({date: k, [metric]: byD[k]})), totals: null};
+}
 /* Donuts (and gauges, funnels) size themselves to the box they're in: never cut off, never a scrollbar,
    the legend beside them while there's room, the donut alone in a very small box. */
 const donutRO = typeof ResizeObserver === 'function' ? new ResizeObserver(es => es.forEach(e => fitDonut(e.target))) : null;
@@ -257,6 +277,15 @@ function render(h, ctx, it, D){
       return drawTime(h, cfg, data, 'line');
     }catch(e){ console.warn('aa widget', e); h.innerHTML = head(cfg) + '<div class="aam-empty">This widget couldn’t draw.</div>'; }
   };
+  /* "Came from" filter on a GA4 events widget: counted from the tool's own GA4 data, by where each
+     visit came from (AgencyAnalytics' saved numbers have no source to split by). */
+  const FL = window.EDGE_wfilter, flt = cfg.flt || {};
+  if (FL && (flt.from || []).length && FL.aaFromOk && FL.aaFromOk(cfg) && ctx.get){
+    h.innerHTML = head(cfg) + '<div class="aam-empty"><span class="aiv-spin"></span></div>';
+    pd = null;
+    ctx.get('g4').then(g4 => { if (!h.isConnected) return; const live = fromRows(cfg, flt, g4, ctx.R); if (live) draw(live); else h.innerHTML = head(cfg) + '<div class="aam-empty">' + (g4 && !Array.isArray(g4.events) ? 'Splitting all events by source needs the tracker update (Apps Script). Key events only meanwhile, and none matched.' : 'No events from ' + esc(flt.from.join(', ')) + ' in this period.') + '</div>'; }, () => { if (h.isConnected) none(); });
+    return;
+  }
   if (d) return draw(d);
   /* No saved month: Google PageSpeed straight from Google (lighthouse.js). */
   if (cfg.p === 'google-page-speed-v-1' && window.EDGE_PSI && ctx.domain){
@@ -297,13 +326,13 @@ if (!document.getElementById('aamStyle')){
   document.head.appendChild(st);
 }
 
-window.EDGE_AA = {sigOf, totalOf, fmtVal, label, render};
+window.EDGE_AA = {sigOf, totalOf, fmtVal, label, render, fromRows};
 if (!isTool) return;
 
 /* ==========================================================================
    TOOL ONLY: the AgencyAnalytics numbers store and the importer
    ========================================================================== */
-const KEEP = 3;   /* months kept per client, like the channel store */
+const KEEP = 6;   /* months kept per client (older ones are deleted), like the channel store */
 const AAData = {
   map: {}, unsub: null,
   col(){ return (typeof fbDb !== 'undefined' && fbDb && typeof fbUid !== 'undefined' && fbUid) ? fbDb.collection('users').doc(fbUid).collection('edgeAAData') : null; },

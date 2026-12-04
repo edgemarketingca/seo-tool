@@ -37,6 +37,33 @@ function textOk(val, spec){
 const inSet = (val, arr) => !arr || !arr.length || arr.indexOf(String(val)) > -1;
 const PAID = /paid|cpc|ppc|display|cross-network|shopping|video|affiliates|audio/i;
 
+/* ---------- "Came from": GA4's channel + source sorted into the buckets people ask for ----------
+   Built on GA4's own session attribution (default channel group, then the source to tell
+   Google Ads from Microsoft Ads and Meta / LinkedIn ads), so the numbers add up to GA4's. */
+const FROM = ['Google Ads', 'Microsoft Ads', 'Social ads', 'Other paid', 'Organic search', 'Social', 'Direct', 'Referral', 'Email', 'AI assistants', 'Other'];
+const GOOGLE = /(^|[^a-z])(google|youtube|gmail|dv360|doubleclick|googleads|adwords)([^a-z]|$)/i;
+const MSFT = /bing|microsoft|msn|duckduckgo|yahoo/i;
+const SOCIAL = /facebook|instagram|meta|^fb$|^ig$|^m\.facebook|linkedin|lnkd|tiktok|twitter|^t\.co$|^x$|x\.com|pinterest|snapchat|reddit|threads|youtube\.com\/social|nextdoor/i;
+function cameFrom(channel, source){
+  const ch = String(channel || ''), src = String(source || '').split(' / ')[0].trim().toLowerCase(), med = String(source || '').split(' / ')[1] || '';
+  if (/^AI:/i.test(ch) || /ai assistant/i.test(ch)) return 'AI assistants';
+  if (/^paid social$/i.test(ch)) return 'Social ads';
+  if (/^(paid search|paid shopping|paid video|display|cross-network|paid other)$/i.test(ch) || (/^(cpc|ppc|paid|paidsearch)$/i.test(med) && src)){
+    if (SOCIAL.test(src)) return 'Social ads';
+    if (MSFT.test(src)) return 'Microsoft Ads';
+    if (GOOGLE.test(src) || /^(cross-network|display|paid video|paid shopping)$/i.test(ch) || !src) return 'Google Ads';
+    return 'Other paid';
+  }
+  if (/^organic (search|shopping|video)$/i.test(ch)) return 'Organic search';
+  if (/^organic social$/i.test(ch)) return 'Social';
+  if (/^direct$/i.test(ch)) return 'Direct';
+  if (/^referral$/i.test(ch)) return 'Referral';
+  if (/^email$/i.test(ch)) return 'Email';
+  if (/^paid/i.test(ch)) return 'Other paid';
+  return 'Other';
+}
+const fromOk = (ch, src, f) => !f.from || !f.from.length || f.from.indexOf(cameFrom(ch, src)) > -1;
+
 const active = f => !!f && Object.keys(f).some(k => k === 'aa' ? Object.keys(f.aa || {}).some(x => (f.aa[x] || []).length) : Array.isArray(f[k]) ? f[k].length : !!String(f[k] || '').trim());
 
 /* ---------- per source ---------- */
@@ -44,8 +71,10 @@ const BY = {
   g4(d, f){
     if (!d || typeof d !== 'object') return d;
     const o = Object.assign({}, d);
-    if (Array.isArray(d.traffic)) o.traffic = d.traffic.filter(r => inSet(r[1], f.ch));
-    if (Array.isArray(d.conv)) o.conv = d.conv.filter(r => inSet(r[1], f.ch) && inSet(r[2], f.src) && inSet(r[3], f.ev) && textOk(r[4], f.page));
+    /* traffic rows carry no source: Paid Search there counts as Google Ads */
+    if (Array.isArray(d.traffic)) o.traffic = d.traffic.filter(r => inSet(r[1], f.ch) && fromOk(r[1], '', f));
+    if (Array.isArray(d.conv)) o.conv = d.conv.filter(r => inSet(r[1], f.ch) && inSet(r[2], f.src) && inSet(r[3], f.ev) && textOk(r[4], f.page) && fromOk(r[1], r[2], f));
+    if (Array.isArray(d.events)) o.events = d.events.filter(r => inSet(r[1], f.ch) && inSet(r[4], f.ev) && textOk(r[3], f.camp) && fromOk(r[1], r[2], f));
     return o;
   },
   pages(d, f){
@@ -124,10 +153,13 @@ function fields(it, D){
   const has = n => needs.indexOf(n) > -1 && D[n] != null;
   if (has('g4')){
     const g = D.g4 || {};
+    const seen = new Set([].concat((g.conv || []).map(r => cameFrom(r[1], r[2])), (g.events || []).map(r => cameFrom(r[1], r[2])), (g.traffic || []).map(r => cameFrom(r[1], ''))));
+    if (it.type !== 'aa' || aaFromOk(it.cfg)) out.push({k: 'from', l: 'Came from', t: 'set', o: FROM.filter(x => seen.has(x)), note: 'Where the visit that led to it came from, as GA4 records it' + ((g.events || []).length ? '.' : ' (key events only until the tracker update is in).')});
+    if (it.type === 'aa') return out.concat(aaFields(it, D));
     out.push({k: 'ch', l: 'Channel', t: 'set', o: uniq([].concat((g.traffic || []).map(r => r[1]), (g.conv || []).map(r => r[1]))), paid: true});
     if ((g.conv || []).length){
       out.push({k: 'src', l: 'Source', t: 'set', o: uniq(g.conv.map(r => r[2]))});
-      out.push({k: 'ev', l: 'Event', t: 'set', o: uniq(g.conv.map(r => r[3]))});
+      out.push({k: 'ev', l: 'Event', t: 'set', o: uniq([].concat(g.conv.map(r => r[3]), (g.events || []).map(r => r[4])))});
       out.push({k: 'page', l: 'Landing page', t: 'text', ph: '/services, /contact', note: 'Applies to conversions (GA4 sessions have no page).'});
     }
   }
@@ -156,7 +188,18 @@ function fields(it, D){
     out.push({k: 'kw', l: 'Keyword contains', t: 'text', ph: 'calgary, -jobs'});
     const locs = uniq((D.kw || []).map(r => r.loc)); if (locs.length > 1) out.push({k: 'loc', l: 'Location', t: 'set', o: locs});
   }
-  if (has('aa') && it.type === 'aa' && window.EDGE_AA){
+  return out.concat(aaFields(it, D));
+}
+/* Imported GA4 event widgets can be split by where the visit came from (from the tool's own GA4 data). */
+function aaFromOk(cfg){
+  cfg = cfg || {};
+  if (!/google-analytics/.test(cfg.p || '')) return false;
+  const evDim = cfg.dim && /event/i.test(cfg.dim), noDim = !cfg.dim || cfg.dim === 'date';
+  return !!(evDim || (noDim && (cfg.f || []).some(x => /event|conversion|key_?event/i.test(x))));
+}
+function aaFields(it, D){
+  const out = [];
+  if (D && D.aa && it.type === 'aa' && window.EDGE_AA){
     const sig = EDGE_AA.sigOf(it.cfg || {}), vals = {};
     Object.keys((D.aa && D.aa.months) || {}).forEach(m => { const e = (D.aa.months[m] || {})[sig]; (e && e.rows || []).forEach(r => Object.keys(r).forEach(k => { if (typeof r[k] === 'string' && k !== 'date' && !/(_id$|^id$|url|link|image|picture|comment|message|text|title_full)/.test(k)) (vals[k] = vals[k] || new Set()).add(r[k]); })); });
     Object.keys(vals).forEach(k => { const o = Array.from(vals[k]); if (o.length > 1 && o.length <= 200) out.push({k: 'aa.' + k, l: (EDGE_AA.label ? EDGE_AA.label(k) : k), t: 'set', o: uniq(o), paid: /channel|medium|source/.test(k)}); });
@@ -167,10 +210,10 @@ function fields(it, D){
 function summary(f){
   if (!active(f)) return '';
   const parts = [];
-  ['ch', 'src', 'ev', 'dev', 'ctry', 'form', 'acct', 'loc'].forEach(k => { if ((f[k] || []).length) parts.push(f[k].length > 2 ? f[k].slice(0, 2).join(', ') + ' +' + (f[k].length - 2) : f[k].join(', ')); });
+  ['from', 'ch', 'src', 'ev', 'dev', 'ctry', 'form', 'acct', 'loc'].forEach(k => { if ((f[k] || []).length) parts.push(f[k].length > 2 ? f[k].slice(0, 2).join(', ') + ' +' + (f[k].length - 2) : f[k].join(', ')); });
   ['page', 'q', 'camp', 'kw'].forEach(k => { if (terms(f[k]).length) parts.push(String(f[k]).trim()); });
   Object.keys(f.aa || {}).forEach(k => { const v = f.aa[k] || []; if (v.length) parts.push(v.length > 2 ? v.slice(0, 2).join(', ') + ' +' + (v.length - 2) : v.join(', ')); });
   return parts.join(' · ');
 }
-window.EDGE_wfilter = {apply, fields, summary, active, PAID, textOk};
+window.EDGE_wfilter = {apply, fields, summary, active, PAID, textOk, cameFrom, FROM, aaFromOk};
 })();

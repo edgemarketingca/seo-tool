@@ -431,6 +431,7 @@ function aiTile(domain, c){
       '<div class="conn-ai-n">' + esc(x.note) + '</div>' + (x.last ? '<div class="conn-ai-d">' + esc(lastTxt(x)) + '</div>' : '') + aiActions(x, A, domain, c) + '</div>').join('') + '</div>' +
     '<div class="conn-act"><button class="btn btn-sm" type="button" data-conn-aicheck>' + ic('redo', 13) + 'Check again</button>' +
       '<button class="btn btn-sm" type="button" data-conn-aiopen>' + ic('eye', 13) + 'Open AI Visibility</button>' +
+      (window.EDGE_claude ? '<span class="conn-cr">' + EDGE_claude.chip('aivis') + '<button class="btn btn-sm" type="button" data-cask="aivis" title="Opens Claude with the monthly AI visibility check (due on the 26th): syncing Google AI impressions from Search Console for every client">✦ Ask Claude</button></span>' : '') +
       (A.at ? '<span class="conn-help" style="margin:0 0 0 auto;align-self:center">Checked ' + esc(ago(new Date(A.at).toISOString())) + '</span>' : '') + '</div>' + msgHtml(domain, 'ai');
   return {cls: A.ok ? 'ok' : A.any ? 'warn' : '', pill: A.ok ? 'Collecting' : A.any ? (stale.length ? 'Not updating' : A.live + ' of ' + A.total + ' collecting') : 'Not collecting', ok: A.ok, inner};
 }

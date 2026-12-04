@@ -171,10 +171,20 @@ function paintBar(){
   const mod = (window.EDGE && EDGE.current && EDGE.current()) || state.seoModule;
   document.querySelectorAll('.os-sub-b').forEach(b => b.classList.toggle('on', b.dataset.sub === mod));
   ['seo', 'ads', 'maint', 'report'].forEach(k => document.body.classList.toggle('os-sec-' + k, k === section));
-  if (section !== 'report'){ document.body.classList.remove('aab-on'); document.body.classList.remove('os-rhome'); }
+  if (section !== 'report'){ document.body.classList.remove('aab-on'); document.body.classList.remove('os-rhome'); leaveReport(); }
   requestAnimationFrame(movePill);
 }
 
+/* Leaving Reporting: its two report views live in the SEO stage, so they are switched off here, or the
+   last report kept drawing (and resizing) under the SEO client page, pushing the page about while scrolling. */
+function leaveReport(){
+  try{ if (window.EdgeReportsApp && EdgeReportsApp.leave) EdgeReportsApp.leave(); }catch(e){}
+  const vs = ['seoview-rclient', 'seoview-rteam'].map(id => $(id)).filter(v => v && v.classList.contains('on'));
+  if (!vs.length) return;
+  vs.forEach(v => v.classList.remove('on'));
+  document.querySelectorAll('#seoModes .seo-mode[data-seoview="rclient"], #seoModes .seo-mode[data-seoview="rteam"]').forEach(b => b.classList.remove('on'));
+  try{ const t = window.EDGE && EDGE.seo && EDGE.seo.tab ? EDGE.seo.tab() : 'dashboard'; if (EDGE.seo.showTab) EDGE.seo.showTab(/^(rclient|rteam)$/.test(t) ? 'dashboard' : t || 'dashboard'); }catch(e){}
+}
 let routing = false;
 const origGo = window.EDGE && window.EDGE.go;
 function go(sec, sub){
@@ -301,7 +311,13 @@ function hubHtml(){
         '<div><div class="osh-big sm">' + count(R.sched.length) + '<span>client reports scheduled for the next send</span></div>' +
         '<div class="osh-sheets">' + (R.sched.length ? R.sched.slice(0, 5) : seoClients().slice(0, 3)).map((c, i) => '<span style="--i:' + i + '">' + logoHtml(logoOf(c), c.name) + '<i></i><i></i></span>').join('') + '</div></div></div>' +
         '<span class="osh-go">Open Reporting <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>' +
-    '</div>';
+    '</div>' + hubChecks();
+}
+/* The monthly Claude checks (due on the 26th), all in one place on Home. */
+function hubChecks(){
+  const C = window.EDGE_claude; if (!C) return '';
+  const keys = ['ads', 'meta', 'social', 'aivis'].concat(seoClients().some(c => c.reports && c.reports.client && c.reports.client.aa) ? ['aa'] : []);
+  return '<div class="osh-checks">' + C.panel(keys, {title: 'Monthly Claude checks · ' + C.due().filter(k => keys.indexOf(k) > -1).length + ' due'}) + '</div>';
 }
 const prevYmN = (m, n) => { let x = m; for (let i = 0; i < n; i++) x = prevYm(x); return x; };
 function buildHub(){
@@ -628,16 +644,16 @@ const chIcon = (src, size, cls) => {
 const Channels = {
   map: {}, loaded: false, unsub: null,
   key: (src, id) => src + '_' + String(id).replace(/[^\w-]/g, ''),
-  /* Only the last KEEP_MONTHS months (and their days) are kept: older data cost cloud quota and nobody read it. */
-  KEEP_MONTHS: 3,
+  /* Only the last KEEP_MONTHS (6) months and their days are kept: anything older is deleted on the next save or read. */
+  KEEP_MONTHS: 6,
   trim(rec){
     const keep = Object.keys(rec.months || {}).sort().slice(-this.KEEP_MONTHS);
     const months = {}; keep.forEach(k => { months[k] = rec.months[k]; });
     const from = keep[0] || '';
-    const daily = (rec.daily || []).filter(r => Array.isArray(r) && r[0] && (!from || String(r[0]).slice(0, 7) >= from)).slice(-100);
+    const daily = (rec.daily || []).filter(r => Array.isArray(r) && r[0] && (!from || String(r[0]).slice(0, 7) >= from)).slice(-200);
     return Object.assign({}, rec, {months, daily});
   },
-  oversized(rec){ return Object.keys(rec.months || {}).length > this.KEEP_MONTHS || (rec.daily || []).length > 100 || (rec.daily || []).some(r => Array.isArray(r) && r[0] && Object.keys(rec.months || {}).length && String(r[0]).slice(0, 7) < Object.keys(rec.months).sort()[0]); },
+  oversized(rec){ return Object.keys(rec.months || {}).length > this.KEEP_MONTHS || (rec.daily || []).length > 200 || (rec.daily || []).some(r => Array.isArray(r) && r[0] && Object.keys(rec.months || {}).length && String(r[0]).slice(0, 7) < Object.keys(rec.months).sort()[0]); },
   /* Once per browser: rewrite stored accounts that still hold more than KEEP_MONTHS. Only docs that change are written. */
   async prune(raw){
     if (this._pruned) return; this._pruned = true;
@@ -683,7 +699,7 @@ const Channels = {
     const out = {};
     Object.keys(SOURCES).forEach(src => {
       const acc = this.list(src).filter(a => { const l = this.link(a); return l && l.id === c.id; });
-      if (acc.length) out[src] = acc.map(a => ({id: a.id, name: a.name, currency: a.currency, months: a.months || {}, daily: (a.daily || []).slice(-100)}));
+      if (acc.length) out[src] = acc.map(a => ({id: a.id, name: a.name, currency: a.currency, months: a.months || {}, daily: (a.daily || []).slice(-200)}));
     });
     return out;
   },
@@ -778,38 +794,79 @@ const spark = (vals, color) => {
 /* ---------- Social media (organic): Facebook, Instagram, LinkedIn, one card per client ---------- */
 const SOC_SRC = ['facebook', 'instagram', 'linkedin'];
 const Social = {
+  filter: '',
   render(st){
+    const GR = window.EDGE_groups;
     const all = [].concat(...SOC_SRC.map(s => Channels.list(s).map(a => ({a, src: s, c: Channels.link(a)}))));
     const m = SOC_SRC.map(s => Channels.latestMonth(s)).filter(Boolean).sort().pop() || prevYm(ym(Date.now())), pm = prevYm(m);
+    /* every client with social accounts on file, plus anyone with numbers (even before the first read) */
     const byClient = {};
+    seoClients().filter(c => c.social && SOC_ALL.some(k => c.social[k])).forEach(c => { byClient[c.id] = {c, name: c.name, nets: []}; });
     all.forEach(r => { const k = r.c ? r.c.id : 'x-' + r.a.id; (byClient[k] = byClient[k] || {c: r.c, name: r.c ? r.c.name : r.a.name, nets: []}).nets.push(r); });
     const g = (r, mm, k) => num((((r.a.months || {})[mm]) || {})[k]);
     const tot = k => all.reduce((t, r) => t + g(r, m, k), 0), ptot = k => all.reduce((t, r) => t + g(r, pm, k), 0);
     const kpi = (l, k) => { const cur = tot(k), prev = ptot(k), d = prev ? Math.round((cur - prev) / prev * 100) : null;
       return '<div class="os-kpi"><small>' + esc(l) + '</small><b>' + count(cur) + '</b><div class="d ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d == null ? '&nbsp;' : (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + Math.abs(d) + '% vs ' + esc(monthName(pm).split(' ')[0])) + '</div></div>'; };
-    st.innerHTML = '<div class="os-head"><div><h1 class="os-h1ic"><span class="os-icpair">' + chIcon('facebook', 30, 'ring') + chIcon('instagram', 30, 'ring') + chIcon('linkedin', 30, 'ring') + '</span>Social media</h1><p>Facebook, Instagram and LinkedIn for every client: followers, reach, engagement and the best posts. Read from each network by Claude once a month, or typed in here.</p></div><span class="sp"></span>' +
+    const items = Object.keys(byClient).map(k => byClient[k]);
+    const q = norm(this.filter);
+    const shown = items.filter(B => (!GR || GR.shows('social', B.c)) && (!q || norm(B.name).indexOf(q) > -1)).sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    st.innerHTML = '<div class="os-head"><div><h1 class="os-h1ic"><span class="os-icpair">' + chIcon('facebook', 30, 'ring') + chIcon('instagram', 30, 'ring') + chIcon('linkedin', 30, 'ring') + '</span>Social media</h1><p>Facebook, Instagram and LinkedIn for every client: followers, reach, engagement and the best posts. Read from each network by Claude once a month (the last 6 months are kept), or typed in here.</p></div><span class="sp"></span>' +
       '<span class="os-chip ro">Read only</span><button type="button" class="os-btn os-entry-btn" data-entry>' + ICON.plus + 'Enter numbers</button>' +
       '<div class="os-tabs"><button type="button" class="os-tab" data-src="google_ads">' + chIcon('google_ads', 16) + 'Google Ads</button><button type="button" class="os-tab" data-src="meta_ads">' + chIcon('facebook', 16) + chIcon('instagram', 16) + 'Paid Social</button><button type="button" class="os-tab on" data-src="social">' + chIcon('instagram', 16) + chIcon('linkedin', 16) + 'Social media</button></div>' +
       '<span class="os-chip">' + esc(monthName(m)) + '</span></div>';
-    if (!all.length){
-      st.innerHTML += '<div class="os-empty"><div class="ic">' + chIcon('instagram', 40) + '</div><h3>No social media numbers yet</h3><p>Claude reads Facebook, Instagram and LinkedIn for every client once a month, or anyone can type a month in with <b>Enter numbers</b>. The numbers show here and in each client’s Team and Client reports.</p></div>';
-      Ads.wire(st); return;
+    if (all.length) st.innerHTML += '<div class="os-kpis">' + kpi('Followers', 'followers') + kpi('New followers', 'newFollowers') + kpi('Reach', 'reach') + kpi('Impressions', 'impressions') + kpi('Engagements', 'engagement') + kpi('Posts', 'posts') + '</div>';
+    st.innerHTML += '<div data-crhost="social" data-crcompact></div>';
+    st.innerHTML += '<div class="os-toolbar"><label class="os-search">' + ICON.serp + '<input type="search" data-sq placeholder="Find a client" value="' + esc(this.filter) + '" autocomplete="off"></label><span class="os-grow"></span>' +
+        '<button type="button" class="os-btn" data-saddc>' + ICON.plus + 'Add a client</button>' +
+        '<button type="button" class="os-btn go" data-cask="social" title="Opens Claude with every client’s pages to read in Chrome; it saves the numbers here and anything older than 6 months is dropped">' + ICON.sync + 'Read all in Chrome</button></div>' +
+      (GR ? GR.bar('social', {items: items.map(B => ({c: B.c})), unlinked: items.some(B => !B.c), allLabel: 'All clients'}) : '');
+    if (!items.length){
+      st.innerHTML += '<div class="os-empty"><div class="ic">' + chIcon('instagram', 40) + '</div><h3>No social media clients yet</h3><p>Use <b>Add a client</b> to put in the Facebook, Instagram or LinkedIn pages EDGE looks after. Then <b>Read all in Chrome</b> hands Claude the list: it reads each page and saves the numbers here and in the client’s reports.</p></div>';
+      this.wireSoc(st); return;
     }
-    st.innerHTML += '<div class="os-kpis">' + kpi('Followers', 'followers') + kpi('New followers', 'newFollowers') + kpi('Reach', 'reach') + kpi('Impressions', 'impressions') + kpi('Engagements', 'engagement') + kpi('Posts', 'posts') + '</div>' +
-      '<div class="os-h2">Clients <span class="n">' + Object.keys(byClient).length + '</span></div><div class="os-soc-grid">' +
-      Object.keys(byClient).map((k, i) => { const B = byClient[k];
-        return '<div class="os-soc" style="--d:' + (i * 40) + 'ms"><div class="os-soc-h">' + (B.c ? logoHtml(logoOf(B.c), B.c.name) : '<span class="os-logo mono">' + esc(initials(B.name)) + '</span>') + '<b>' + esc(B.name) + '</b>' + (B.c ? '<button type="button" class="os-btn sm" data-sentry="' + esc(B.c.id) + '">Edit numbers</button>' : '') + '</div>' +
-          B.nets.map(r => { const f = g(r, m, 'followers'), pf = g(r, pm, 'followers'), rc = g(r, m, r.src === 'linkedin' ? 'impressions' : 'reach'), en = g(r, m, 'engagement');
+    st.innerHTML += '<div class="os-h2">Clients <span class="n">' + shown.length + '</span></div><div class="os-soc-grid">' +
+      shown.map((B, i) => {
+        const pages = B.c && B.c.social ? SOC_ALL.filter(k => B.c.social[k]) : [];
+        return '<div class="os-soc" style="--d:' + (i * 40) + 'ms"' + (B.c ? ' data-gcid="' + esc(B.c.id) + '"' : '') + '><div class="os-soc-h">' + (B.c ? logoHtml(logoOf(B.c), B.c.name) : '<span class="os-logo mono">' + esc(initials(B.name)) + '</span>') + '<div class="os-soc-nm"><b>' + esc(B.name) + '</b>' + (GR ? GR.tags('social', B.c) : '') + '</div>' +
+          (B.c ? '<button type="button" class="os-btn sm" data-spages="' + esc(B.c.id) + '" title="The pages Claude reads">Pages</button><button type="button" class="os-btn sm" data-sentry="' + esc(B.c.id) + '">Edit numbers</button>' : '') + (GR ? GR.menuBtn(B.c) : '') + '</div>' +
+          (B.nets.length ? B.nets.map(r => { const f = g(r, m, 'followers'), pf = g(r, pm, 'followers'), rc = g(r, m, r.src === 'linkedin' ? 'impressions' : 'reach'), en = g(r, m, 'engagement');
             const hist = []; let x = m; for (let j = 0; j < 6; j++){ hist.unshift(g(r, x, 'followers')); x = prevYm(x); }
             const mx = Math.max(1, ...hist), mn = Math.min(...hist.filter(v => v > 0), mx);
             const sp = hist.map((v, j) => (j ? 'L' : 'M') + (j * 20) + ' ' + (v ? 28 - (v - mn) / Math.max(1, mx - mn) * 24 : 28).toFixed(1)).join(' ');
             return '<div class="os-soc-n">' + chIcon(r.src, 22) + '<div class="t"><small>' + esc(SOURCES[r.src].l) + '</small><b>' + count(f) + ' <em>followers</em></b>' + (pf ? '<i class="' + (f >= pf ? 'up' : 'down') + '">' + (f >= pf ? '+' : '') + count(f - pf) + '</i>' : '') + '</div>' +
               '<svg viewBox="0 0 100 30" class="os-soc-sp"><path d="' + sp + '" fill="none" stroke="' + SOURCES[r.src].c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-              '<div class="os-soc-m"><span><b>' + count(rc) + '</b>' + (r.src === 'linkedin' ? 'impressions' : 'reach') + '</span><span><b>' + count(en) + '</b>engagements</span></div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+              '<div class="os-soc-m"><span><b>' + count(rc) + '</b>' + (r.src === 'linkedin' ? 'impressions' : 'reach') + '</span><span><b>' + count(en) + '</b>engagements</span></div></div>'; }).join('')
+            : '<div class="os-soc-wait">' + pages.map(k => (SOURCES[k] ? chIcon(k, 18) : '')).join('') + '<span>Waiting for Claude’s first read of ' + esc(pages.map(k => (SOURCES[k] || {l: k}).l).join(', ') || 'these pages') + '</span></div>') + '</div>'; }).join('') +
+      (!shown.length ? '<div class="os-empty" style="grid-column:1/-1"><p>No clients in this folder or label.</p></div>' : '') + '</div>';
+    this.wireSoc(st);
+  },
+  wireSoc(st){
     Ads.wire(st);
-    st.querySelectorAll('[data-sentry]').forEach(b => b.addEventListener('click', () => Entry.open({src: 'facebook', client: b.dataset.sentry})));
+    st.querySelectorAll('[data-sentry]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); Entry.open({src: 'facebook', client: b.dataset.sentry}); }));
+    st.querySelectorAll('[data-spages]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = seoClients().find(x => x.id === b.dataset.spages); if (c && window.EDGE_DS) EDGE_DS.social.open(c); }));
+    const add = st.querySelector('[data-saddc]'); if (add) add.addEventListener('click', () => this.addClient());
+    const q = st.querySelector('[data-sq]'); if (q) q.addEventListener('input', () => { this.filter = q.value; clearTimeout(this._q); this._q = setTimeout(() => { const pos = q.selectionStart; Ads.render(); const q2 = $('adsStage').querySelector('[data-sq]'); if (q2){ q2.focus(); try{ q2.setSelectionRange(pos, pos); }catch(e){} } }, 180); });
+  },
+  /* Pick a client (or make a new one), then fill in the pages Claude reads. */
+  addClient(){
+    const list = seoClients().filter(c => !isArchived(c)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const d = Drawer.open(dHead('Add a client to Social media', 'Pick the client, then add the Facebook, Instagram or LinkedIn pages EDGE looks after. Claude reads those pages in Chrome every month.') +
+      '<div class="os-db"><label class="os-search wide">' + ICON.serp + '<input type="search" data-aq placeholder="Find a client" autocomplete="off"></label><div class="os-pickl" data-al>' +
+      list.map(c => { const has = c.social && SOC_ALL.some(k => c.social[k]); return '<button type="button" data-acid="' + esc(c.id) + '" data-n="' + esc(norm(c.name)) + '">' + logoHtml(logoOf(c), c.name) + '<b>' + esc(c.name) + '</b>' + (has ? '<small>' + esc(SOC_ALL.filter(k => c.social[k]).map(k => (SOURCES[k] || {l: k}).l).join(', ')) + '</small>' : '<small>No pages yet</small>') + '</button>'; }).join('') +
+      '</div><button type="button" class="os-btn" data-anew>' + ICON.plus + 'A new client</button></div>');
+    const qi = d.querySelector('[data-aq]'); setTimeout(() => qi.focus(), 40);
+    qi.addEventListener('input', () => { const v = norm(qi.value); d.querySelectorAll('[data-acid]').forEach(b => { b.style.display = !v || b.dataset.n.indexOf(v) > -1 ? '' : 'none'; }); });
+    d.querySelectorAll('[data-acid]').forEach(b => b.addEventListener('click', () => { const c = seoClients().find(x => x.id === b.dataset.acid); Drawer.close(); if (c && window.EDGE_DS) EDGE_DS.social.open(c); setTimeout(() => Ads.render(), 300); }));
+    d.querySelector('[data-anew]').addEventListener('click', async () => {
+      let name = ''; try{ name = typeof ask === 'function' ? await ask('New client', 'The client’s name:', 'Client name') : prompt('Client name'); }catch(e){}
+      name = String(name || '').trim(); if (!name) return;
+      const api = seoApi(); if (!api.blank){ FX.toast('Client records are not ready yet', 'del'); return; }
+      const c = api.blank(name); state.seoClients.push(c); try{ save(); }catch(e){}
+      Drawer.close(); if (window.EDGE_DS) EDGE_DS.social.open(c); setTimeout(() => Ads.render(), 300);
+    });
   }
 };
+const SOC_ALL = ['facebook', 'instagram', 'linkedin', 'tiktok', 'youtube'];
 
 /* ---------- Enter numbers: one client, one channel, one month, typed in by the team ----------
    Saved exactly like Claude's monthly read (EDGE_ingest), so every widget reads it the same way. */
@@ -973,7 +1030,10 @@ const Ads = {
     const psp = tot(pm, 'spend'), pcl = tot(pm, 'clicks'), pim = tot(pm, 'impressions'), pcv = tot(pm, 'conversions');
     const last = accts.reduce((t, a) => Math.max(t, a._at || 0), 0), lastBy = (accts.find(a => a._at === last) || {})._by || '';
     const stale = last && Date.now() - last > 35 * 864e5;
-    const rows = accts.map(a => ({a, att: Attention.of(a), c: Channels.link(a), cur: (a.months || {})[m] || {}}))
+    const GR = window.EDGE_groups, gkey = src === 'google_ads' ? 'ads' : 'paid';
+    const allRows = accts.map(a => ({a, att: Attention.of(a), c: Channels.link(a), cur: (a.months || {})[m] || {}}));
+    const rows = allRows
+      .filter(r => !GR || GR.shows(gkey, r.c))
       .filter(r => !this.filter || norm(r.a.name + ' ' + (r.c ? r.c.name : '')).indexOf(norm(this.filter)) > -1)
       .sort((x, y) => (Attention.level(y.att) === 'bad') - (Attention.level(x.att) === 'bad') || num(y.cur.spend) - num(x.cur.spend));
     const attn = rows.filter(r => r.att.length);
@@ -982,7 +1042,9 @@ const Ads = {
       '<span class="os-chip ro">Read only</span><button type="button" class="os-btn os-entry-btn" data-entry>' + ICON.plus + 'Enter numbers</button>' +
       '<div class="os-tabs"><button type="button" class="os-tab' + (src === 'google_ads' ? ' on' : '') + '" data-src="google_ads">' + chIcon('google_ads', 16) + 'Google Ads</button><button type="button" class="os-tab' + (src === 'meta_ads' ? ' on' : '') + '" data-src="meta_ads">' + chIcon('facebook', 16) + chIcon('instagram', 16) + 'Paid Social</button><button type="button" class="os-tab" data-src="social">' + chIcon('instagram', 16) + chIcon('linkedin', 16) + 'Social media</button></div>' +
       (months.length ? '<select class="os-sel" data-month>' + months.map(x => '<option value="' + x + '"' + (x === m ? ' selected' : '') + '>' + esc(monthName(x)) + '</option>').join('') + '</select>' : '') + '</div>';
+    const crKey = src === 'google_ads' ? 'ads' : 'meta';
     if (!accts.length){
+      st.innerHTML += '<div data-crhost="' + crKey + '" data-crcompact></div>';
       st.innerHTML += '<div class="os-empty"><div class="ic">' + ICON.ads + '</div><h3>No ' + (src === 'google_ads' ? 'Google Ads' : 'Meta Ads') + ' data yet</h3>' +
         '<p>This section never connects to an ad account directly and can’t change one. Once a month, Claude opens ' + (src === 'google_ads' ? 'Google Ads (every account under your manager account)' : 'Meta Ads Manager (every ad account the team can see)') + ' in Chrome, reads the numbers, campaigns and any warnings, and saves them here. Logos come from each client’s SEO record.</p>' +
         '<p style="margin-top:10px"><span class="os-sync-line stale"><i></i>Waiting for the first read</span></p></div>';
@@ -991,16 +1053,19 @@ const Ads = {
     st.innerHTML += '<div class="os-kpis">' + (src === 'google_ads'
       ? kpi('Spend', sp, psp, money) + kpi('Clicks', cl, pcl, fmt) + kpi('Impressions', im, pim, fmt) + kpi('CTR', pct(cl, im), pct(pcl, pim), v => v.toFixed(2) + '%') + kpi('Conversions', cv, pcv, v => (Math.round(v * 10) / 10).toLocaleString()) + kpi('Cost / conv.', cv ? sp / cv : 0, pcv ? psp / pcv : 0, money, true)
       : kpi('Amount spent', sp, psp, money) + kpi('Reach', tot(m, 'reach'), tot(pm, 'reach'), fmt) + kpi('Impressions', im, pim, fmt) + kpi('Link clicks', cl, pcl, fmt) + kpi('Results', cv, pcv, fmt) + kpi('Cost / result', cv ? sp / cv : 0, pcv ? psp / pcv : 0, money, true)) + '</div>' +
+      '<div data-crhost="' + crKey + '" data-crcompact></div>' +
       AdViz.desk(rows, accts, m, src) +
-      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="os-in" data-q placeholder="Find an account or client" value="' + esc(this.filter) + '" style="width:260px"><span class="os-grow"></span>' +
+      '<div class="os-toolbar"><label class="os-search">' + ICON.serp + '<input type="search" data-q placeholder="Find an account or client" value="' + esc(this.filter) + '" autocomplete="off"></label><span class="os-grow"></span>' +
       '<span class="os-sync-line' + (stale ? ' stale' : '') + '"><i></i>Read from ' + (src === 'google_ads' ? 'Google Ads' : 'Ads Manager') + ' ' + (last ? new Date(last).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) : '') + (lastBy ? ' by ' + esc(lastBy) : '') + (stale ? ' · due for a new read' : '') + '</span></div>' +
+      (GR ? GR.bar(gkey, {items: allRows, unlinked: true, allLabel: 'All accounts'}) : '') +
       (attn.length ? '<div class="os-h2">Needs attention <span class="n">' + attn.length + '</span></div><div class="os-attn">' + attn.slice(0, 9).map(r => '<div class="os-attn-c ' + (Attention.level(r.att) === 'bad' ? '' : 'warn') + '" data-acct="' + esc(Channels.key(src, r.a.id)) + '">' +
         logoHtml(r.c ? logoOf(r.c) : r.a.logo, r.a.name) + '<div style="min-width:0"><b>' + esc(r.c ? r.c.name : r.a.name) + '</b><ul>' + r.att.slice(0, 3).map(x => '<li>' + esc(x.t) + '</li>').join('') + '</ul></div></div>').join('') + '</div>' : '<div class="os-h2">Needs attention <span class="n">none this month 🎉</span></div>') +
       '<div class="os-h2">All accounts <span class="n">' + rows.length + '</span></div><div class="os-grid">' + rows.map((r, i) => {
         const a = r.a, cur = r.cur, lvl = Attention.level(r.att);
         const trend = Object.keys(a.months || {}).sort().slice(-8).map(k => num(a.months[k][src === 'google_ads' ? 'conversions' : 'spend']));
-        return '<div class="os-acct" style="animation-delay:' + Math.min(i * 30, 600) + 'ms" data-acct="' + esc(Channels.key(src, a.id)) + '" tabindex="0">' +
-          '<div class="os-acct-h"><span class="os-acct-lg">' + logoHtml(r.c ? logoOf(r.c) : a.logo, a.name) + chIcon(src === 'google_ads' ? 'google_ads' : 'facebook', 16, 'badge') + '</span>' + '<div class="os-acct-n"><b>' + esc(r.c ? r.c.name : a.name) + '</b><small>' + esc(src === 'google_ads' ? (a.id ? String(a.id).replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3') : '') : a.name) + '</small></div><span class="os-dot ' + (lvl || (num(cur.spend) ? '' : 'off')) + '"></span></div>' +
+        return '<div class="os-acct" style="animation-delay:' + Math.min(i * 30, 600) + 'ms" data-acct="' + esc(Channels.key(src, a.id)) + '"' + (r.c ? ' data-gcid="' + esc(r.c.id) + '"' : '') + ' tabindex="0">' +
+          '<div class="os-acct-h"><span class="os-acct-lg">' + logoHtml(r.c ? logoOf(r.c) : a.logo, a.name) + chIcon(src === 'google_ads' ? 'google_ads' : 'facebook', 16, 'badge') + '</span>' + '<div class="os-acct-n"><b>' + esc(r.c ? r.c.name : a.name) + '</b><small>' + esc(src === 'google_ads' ? (a.id ? String(a.id).replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3') : '') : a.name) + '</small></div><span class="os-dot ' + (lvl || (num(cur.spend) ? '' : 'off')) + '"></span>' + (GR ? GR.menuBtn(r.c) : '') + '</div>' +
+          (GR ? GR.tags(gkey, r.c) : '') +
           '<div class="os-acct-m"><div><small>Spend</small><b>' + money(cur.spend) + '</b></div><div><small>' + (src === 'google_ads' ? 'Conv.' : 'Results') + '</small><b>' + fmt(cur.conversions) + '</b></div><div><small>' + (src === 'google_ads' ? 'CPA' : 'CPR') + '</small><b>' + (num(cur.conversions) ? money(cur.spend / cur.conversions) : '—') + '</b></div></div>' +
           spark(trend, lvl === 'bad' ? '#e0483c' : '#e87722') +
           '<div class="os-acct-link">' + (r.c ? ICON.link.replace('<svg', '<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"') + 'Linked to <b>' + esc(r.c.name) + '</b>' : '<span style="color:var(--os-warn)">Not linked to a client yet</span>') + '</div></div>';
@@ -1008,6 +1073,8 @@ const Ads = {
     this.wire(st);
   },
   wire(st){
+    if (window.EDGE_groups) EDGE_groups.wire(st, this.tab === 'google_ads' ? 'ads' : this.tab === 'meta_ads' ? 'paid' : 'social', () => this.render());
+    if (window.EDGE_claude) EDGE_claude.paintAll();
     st.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => { this.tab = b.dataset.src; this.month = ''; this.render(); }));
     st.querySelectorAll('[data-entry]').forEach(b => b.addEventListener('click', () => Entry.open({src: this.tab === 'social' ? 'facebook' : this.tab})));
     const ms = st.querySelector('[data-month]'); if (ms) ms.addEventListener('change', () => { this.month = ms.value; this.render(); });
@@ -1123,26 +1190,30 @@ const Home = {
     const rows = all.map(info);
     const live = rows.filter(r => r.pub).length, mail = rows.filter(r => r.mail).length, built = rows.filter(r => r.n).length;
     const q = norm(this.q);
-    const shown = rows.filter(r => (this.seg === 'all' || (this.seg === 'live' ? r.pub : !r.pub)) && (!q || norm(r.c.name).indexOf(q) > -1));
+    const GR = window.EDGE_groups;
+    const shown = rows.filter(r => (this.seg === 'all' || (this.seg === 'live' ? r.pub : !r.pub)) && (!q || norm(r.c.name).indexOf(q) > -1) && (!GR || GR.shows('report', r.c)));
     const dom = u => String(u || '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '');
     h.innerHTML = '<section class="rh-hero"><div><span class="ey">Reporting · ' + esc(new Date().toLocaleDateString('en-CA', {month: 'long', year: 'numeric'})) + '</span><h1>Client reports</h1><p>Every client in one place. Open one to edit its pages, or add a new client and start from the monthly template.</p></div><span class="sp"></span>' +
       '<div class="rh-stats">' + [[all.length, 'clients'], [live, 'live links'], [built, 'reports built'], [mail, 'monthly emails']].map((x, i) => '<div style="--i:' + i + '"><b class="ew-count">' + x[0] + '</b><small>' + x[1] + '</small></div>').join('') + '</div></section>' +
       '<div class="rh-bar"><h2>All clients</h2><span class="n">' + shown.length + '</span><span class="sp"></span>' +
       '<div class="rh-seg">' + [['all', 'All'], ['live', 'Live link'], ['draft', 'Not shared']].map(x => '<button type="button" data-seg="' + x[0] + '"' + (this.seg === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>').join('') + '</div>' +
       '<label class="rh-q"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#a8a29e" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Find a client" data-rhq value="' + esc(this.q) + '"></label></div>' +
+      (GR ? GR.bar('report', {items: rows.map(r => ({c: r.c})), allLabel: 'All clients'}) : '') +
       '<div class="rh-grid">' +
         '<button type="button" class="rh-card add" data-add style="--i:0"><span class="plus"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><b>Add a client</b><small>Starts a new client and opens their report</small></button>' +
         shown.map((r, i) => {
           const ic = ['google_ads', 'meta_ads', 'facebook', 'instagram', 'linkedin'].filter(k => r.ch[k]).map(k => chIcon(k, 16)).join('');
           const pct = Math.min(100, Math.round(r.n / 30 * 100));
-          return '<button type="button" class="rh-card" data-cid="' + esc(r.c.id) + '" style="--i:' + (i + 1) + '">' +
-            '<div class="h">' + logoHtml(logoOf(r.c), r.c.name) + '<div style="min-width:0"><b>' + esc(r.c.name) + '</b><small>' + esc(dom(r.c.website) || (isAdsOnly(r.c) ? 'Ads client' : 'No website on file')) + '</small></div></div>' +
+          return '<button type="button" class="rh-card" data-cid="' + esc(r.c.id) + '" data-gcid="' + esc(r.c.id) + '" style="--i:' + (i + 1) + '">' +
+            '<div class="h">' + logoHtml(logoOf(r.c), r.c.name) + '<div style="min-width:0;flex:1"><b>' + esc(r.c.name) + '</b><small>' + esc(dom(r.c.website) || (isAdsOnly(r.c) ? 'Ads client' : 'No website on file')) + '</small></div>' + (GR ? GR.menuBtn(r.c) : '') + '</div>' +
+            (GR ? GR.tags('report', r.c) : '') +
             '<div class="chips">' + (r.pub ? '<span class="chip live"><i></i>Live link</span>' : '<span class="chip">Not shared yet</span>') + (r.mail ? '<span class="chip mail">Monthly email</span>' : r.paused ? '<span class="chip" title="Brought over from AgencyAnalytics; turn it on in Schedule when AgencyAnalytics stops sending">Email paused</span>' : '') + '</div>' +
             '<span class="rh-meter" title="' + r.n + ' widgets"><i style="--w:' + (r.n ? Math.max(pct, 8) : 0) + '%"></i></span>' +
             '<div class="f"><span>' + (r.n ? r.n + ' widgets' : 'No report yet') + (r.at ? ' · ' + esc(new Date(r.at).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'})) : '') + '</span><span class="ic">' + ic + '</span><span class="go">Open <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></div></button>';
         }).join('') + '</div>' +
       (shown.length ? '' : '<div class="rh-empty">No clients match.</div>');
     h.querySelectorAll('[data-cid]').forEach(b => b.addEventListener('click', () => Picker.pick(b.dataset.cid)));
+    if (GR) GR.wire(h, 'report', () => this.render());
     h.querySelectorAll('[data-seg]').forEach(b => b.addEventListener('click', () => { this.seg = b.dataset.seg; this.render(); }));
     const qi = h.querySelector('[data-rhq]'); if (qi) qi.addEventListener('input', () => { this.q = qi.value; clearTimeout(this._q); this._q = setTimeout(() => { const pos = qi.selectionStart; this.render(); const q2 = h.querySelector('[data-rhq]'); if (q2){ q2.focus(); try{ q2.setSelectionRange(pos, pos); }catch(e){} } }, 140); });
     const add = h.querySelector('[data-add]'); if (add) add.addEventListener('click', () => this.add());
@@ -1585,6 +1656,7 @@ function boot(){
   hookRouter();
   Bridge.init();
   Channels.start();
+  if (window.EDGE_groups) EDGE_groups.onChange(() => { try{ if (section === 'ads') Ads.render(); if (Home.on()) Home.render(); }catch(e){} });
   [6000, 15000, 40000].forEach(t => setTimeout(() => AiSweep.run(), t));
   hookGbpTree();
   GbpHero.init();
