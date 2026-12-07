@@ -504,6 +504,29 @@ body.rp-fs-on{overflow:hidden;}
 .rp-perpick{display:inline-flex;align-items:center;gap:4px;color:#6250d6}
 .rp-perpick select{border:0;background:none;font:inherit;color:inherit;cursor:pointer;max-width:160px}
 /* hiding a submission (spam, tests) */
+.rp-ft{display:flex;flex-direction:column;gap:16px;container-type:inline-size}
+.rp-w .rp-ft > .rp-kpis,.rp.rp-aa .rp-w .rp-ft > .rp-kpis{grid-template-columns:repeat(4,minmax(0,1fr)) !important}
+@container (max-width:620px){.rp-w .rp-ft > .rp-kpis,.rp.rp-aa .rp-w .rp-ft > .rp-kpis{grid-template-columns:repeat(2,minmax(0,1fr)) !important}}
+.rp-ft-wrap{border:1px solid #e8eaed;border-radius:14px;overflow:auto;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.rp-ft-t{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;color:#2b2f33;min-width:860px}
+.rp-ft-t thead th{position:sticky;top:0;z-index:1;background:#f7f8fa;text-align:left;font:600 11.5px inherit;font-family:inherit;letter-spacing:.04em;text-transform:uppercase;color:#6b7580;padding:12px 16px;border-bottom:1px solid #e8eaed;white-space:nowrap}
+.rp-ft-t tbody td{padding:14px 16px;border-bottom:1px solid #f0f1f3;vertical-align:top;line-height:1.45;overflow-wrap:break-word}
+.rp-ft-em{white-space:nowrap}
+.rp-ft-t tbody tr:last-child td{border-bottom:0}
+.rp-ft-t tbody tr:nth-child(even) td{background:#fcfcfd}
+.rp-ft-t tbody tr{transition:background .15s}
+.rp-ft-t tbody tr:hover td{background:#f5f8fc}
+.rp-ft-t a{color:#2a62b8;text-decoration:none}.rp-ft-t a:hover{text-decoration:underline}
+.rp-ft-when{white-space:nowrap}.rp-ft-when b{display:block;font-weight:600;color:#1f2328}.rp-ft-when small,.rp-ft-name small{display:block;color:#8a939c;font-size:12px;margin-top:2px}
+.rp-ft-name{font-weight:600;color:#1f2328;min-width:120px}
+.rp-ft-ph{white-space:nowrap}
+.rp-ft-form{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 10%,#fff);color:color-mix(in srgb,var(--c) 75%,#111);font-size:12px;font-weight:600;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.rp-ft-form::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
+.rp-ft-det{min-width:240px;max-width:460px;color:#3b4148}
+.rp-ft-d{white-space:pre-wrap}.rp-ft-d + .rp-ft-d{margin-top:6px}
+.rp-ft-d span{display:block;font-size:11.5px;font-weight:600;color:#8a939c;margin-bottom:1px}
+.rp-ft-none{color:#b0b6bc}
+.rp-ft-empty{border:1px dashed #dfe3e7;border-radius:14px;padding:28px;text-align:center;color:#6b7580;font-size:14px}
 .rp-fx-row{position:relative;flex:none;transition:opacity .25s,transform .25s}
 .rp-fx-row .rp-fx-card{width:100%}
 .rp-fx-row.bye{opacity:0;transform:translateX(24px)}
@@ -3289,7 +3312,7 @@ const fxSecretOk = s => /^[a-f0-9]{32}$/.test(String(s || ''));
 /* Every widget that lists form submissions (website and Easyleads). */
 const FX_TYPES = /^(forms|easyleads_forms|forms_[a-z_]+|el_[a-z_]+)$/;
 /* Form widgets never get smaller than this on a report, older reports included: [height px, columns]. */
-const FX_MIN = {forms: [1150, 12], easyleads_forms: [1150, 12], forms_inbox: [1180, 12], forms_latest: [600, 6], forms_kpi: [240, 3], forms_rate: [420, 4], forms_heatmap: [400, 6], el_kpi: [240, 3], el_channels: [460, 4], el_trend: [380, 6], el_forms: [340, 4], el_location: [340, 4], el_inbox: [1180, 12]};
+const FX_MIN = {forms: [1150, 12], easyleads_forms: [1150, 12], forms_inbox: [1180, 12], forms_table: [900, 12], forms_latest: [600, 6], forms_kpi: [240, 3], forms_rate: [420, 4], forms_heatmap: [400, 6], el_kpi: [240, 3], el_channels: [460, 4], el_trend: [380, 6], el_forms: [340, 4], el_location: [340, 4], el_inbox: [1180, 12]};
 /* The link secret when this report's form widgets let the client click into submissions. */
 const fxSharedCs = items => { const it = (items || []).find(i => FX_TYPES.test(i.type) && i.cfg && i.cfg.contacts && fxSecretOk(i.cfg.cs)); return it ? it.cfg.cs : ''; };
 /* The client report's one setting for all its form widgets: let the client click into submissions on their link
@@ -3572,6 +3595,47 @@ const FC_PLAT = {Easyleads: '#6250d6', WordPress: '#2a78d6', Concrete: '#0f7a58'
 const fcPlat = (r, cms) => r._src === 'el' ? 'Easyleads' : /wordpress|\bwp\b/i.test(cms) ? 'WordPress' : /concrete/i.test(cms) ? 'Concrete' : 'Website';
 const fcPage = r => { const p = String(r.page || '').split(/[?#]/)[0].trim(); return !p ? '' : p.charAt(0) === '/' ? (p.replace(/\/+$/, '') || '/') : p; };
 const fcBadge = p => '<span class="rp-fs-ch" style="--c:' + (FC_PLAT[p] || '#8795a1') + '">' + esc(p) + '</span>';
+/* The same four numbers as the Form inbox, then one plain table: who, how to reach them, and what they sent. Nothing to click through. */
+const FT_SKIP = /^(name|full ?name|first ?name|last ?name|your ?name|e-?mail|your ?e-?mail|e-?mail address|phone|phone number|telephone|tel|mobile|cell|your ?phone)$/i;
+const ftDetails = r => {
+  const f = r.fields || {}, seen = new Set([r.name, r.email, r.phone].filter(Boolean).map(v => String(v).trim().toLowerCase())), out = [];
+  if (r.message) { out.push(['', String(r.message)]); seen.add(String(r.message).trim().toLowerCase()); }
+  Object.keys(f).forEach(k => {
+    const v = f[k] == null ? '' : String(f[k]).trim();
+    if (!v || FT_SKIP.test(k.trim()) || seen.has(v.toLowerCase())) return;
+    seen.add(v.toLowerCase()); out.push([k, v]);
+  });
+  return out;
+};
+W.forms_table = {g: 'conv', t: 'Form submissions table', d: 'The same four numbers as the Form inbox, then one simple table of every submission: date, name, email, phone, form and what they sent. Nothing to click through, easy to read for anyone.', size: 'xl', needs: ['formsc'],
+render(h, ctx, w, D){
+  const F = D.formsc || {}, M = formsModel(ctx, F, {}), det = !!M.details, cur = M.cur.slice().sort((a, b) => a.t < b.t ? 1 : -1);
+  const people = det ? new Set(cur.map(r => String(r.email || r.name || '').toLowerCase()).filter(Boolean)).size : 0;
+  const forms = M.count(cur, 'form'), latest = cur[0];
+  const tiles = [kpiTile('Submissions', fmt(cur.length), esc(ctx.R.label || ''), {d: delta(cur.length, M.prev.length, M.hasPrev), icon: glyph('table', 18, '#0f7a58')}),
+    det ? kpiTile('People', fmt(people), people && people < cur.length ? fmt(cur.length - people) + ' sent more than once' : 'different senders', {icon: glyph('users', 18, '#2a78d6')})
+      : kpiTile('Forms', fmt(forms.length), 'sent at least once', {icon: glyph('page', 18, '#2a78d6')}),
+    kpiTile('Top form', esc((forms[0] || {k: '—'}).k), 'most used', {icon: glyph('page', 18, '#c96a00')}),
+    kpiTile('Latest', latest ? esc(fxAgo(latest.t)) : '—', latest ? esc(fsWhen(latest)) : 'none in this period', {icon: glyph('cal', 18, '#6250d6')})];
+  const formCol = k => FS_FORM[Math.max(0, M.forms.indexOf(k)) % FS_FORM.length];
+  const det1 = r => { const d = ftDetails(r); return d.length ? d.map(x => '<div class="rp-ft-d">' + (x[0] ? '<span>' + esc(x[0]) + '</span>' : '') + esc(x[1]) + '</div>').join('') : '<span class="rp-ft-none">—</span>'; };
+  const when = r => { const t = String(r.t || ''); return '<b>' + esc(prettyDate(fsDay(r))) + '</b>' + (t.length > 10 ? '<small>' + esc(t.slice(11, 16)) + '</small>' : ''); };
+  const formTag = r => '<span class="rp-ft-form" style="--c:' + formCol(r.form) + '">' + esc(r.form || '—') + '</span>';
+  const head = det ? ['Date', 'Name', 'Email', 'Phone', 'Form', 'What they sent'] : ['Date', 'Form', 'Page', 'Details'];
+  const row = r => det
+    ? '<tr><td class="rp-ft-when">' + when(r) + '</td><td class="rp-ft-name">' + esc(r.name || '—') + (r.company ? '<small>' + esc(r.company) + '</small>' : '') + '</td>' +
+      '<td class="rp-ft-em">' + (r.email ? '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : '—') + '</td>' +
+      '<td class="rp-ft-ph">' + (r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">' + esc(r.phone) + '</a>' : '—') + '</td>' +
+      '<td>' + formTag(r) + '</td><td class="rp-ft-det">' + det1(r) + '</td></tr>'
+    : '<tr><td class="rp-ft-when">' + when(r) + '</td><td>' + formTag(r) + '</td><td>' + (r.page ? '<span class="aiv-page">' + esc(r.page) + '</span>' : '—') + '</td>' +
+      '<td class="rp-ft-det">' + (Object.keys(r._f || fxFacetsOf(r)).map(k => '<div class="rp-ft-d"><span>' + esc(k) + '</span>' + esc((r._f || fxFacetsOf(r))[k]) + '</div>').join('') || '<span class="rp-ft-none">—</span>') + '</td></tr>';
+  h.innerHTML = '<div class="rp-ft">' +
+    '<div class="rp-kpis">' + tiles.join('') + '</div>' +
+    (cur.length ? '<div class="rp-ft-wrap"' + (w && w.h ? ' style="max-height:' + Math.max(260, w.h - 330) + 'px"' : '') + '><table class="rp-ft-t"><thead><tr>' + head.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + cur.map(row).join('') + '</tbody></table></div>'
+      : '<div class="rp-ft-empty">No form submissions in ' + esc((ctx.R.label || 'this period').toLowerCase()) + '.</div>') +
+    '<p class="aiv-foot">' + fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') + ', ' + esc(ctx.R.text || '') + ', newest first. ' +
+    (ctx.team ? 'Names and contact details are for the team; a client’s link shows them only when “Let the client click into form submissions” is on in the client report.' : det ? 'Contact details are shared on this report by EDGE Marketing.' : 'Names and contact details aren’t shown on this report.') + '</p></div>';
+}};
 W.forms_catalog = {g: 'conv', t: 'Forms on this site', d: 'Every form on the website and in Easyleads that has had a submission: the platform it runs on (WordPress, Concrete or Easyleads), how many pages it sits on and which, and how many submissions it got this period and all time.', size: 'xl', needs: ['people'],
   render(h, ctx, w, D){
     const P = D.people || {}, R = fsR(ctx.R), cf = w.cfg = w.cfg || {}, cms = ctx.cms || '';
@@ -4440,7 +4504,7 @@ const DEF_H = {kw_public: 1300, 'aivr_kpi-visits': 360, 'aivr_kpi-conv': 360, 'a
   kw_movers: 380, text: 170, section: 84, ga4_pages: 660, ga4_pathways: 780, forms: 1150,
   insight_summary: 330, insight_wins: 400, goal_tracker: 250, insight_scorecard: 380, insight_compare: 430, insight_forecast: 220, insight_weekday: 300, ga4_engagement: 420,
   ga4_mix_shift: 380, ga4_conv_rate: 330, ga4_lead_sources: 380, ga4_opportunity_pages: 440, ga4_rising_pages: 400, ga4_engaging_pages: 400, ga4_unvisited: 420,
-  gsc_ctr_curve: 330, gsc_brand: 330, gsc_questions: 440, gsc_query_length: 330, gsc_zero_click: 440, gsc_page_two: 440, forms_kpi: 240, forms_latest: 600, forms_rate: 420,
+  gsc_ctr_curve: 330, gsc_brand: 330, gsc_questions: 440, gsc_query_length: 330, gsc_zero_click: 440, gsc_page_two: 440, forms_kpi: 240, forms_latest: 600, forms_table: 900, forms_rate: 420,
   forms_heatmap: 400, gsc_health: 780, kw_wins: 330, kw_close: 380, kw_pages: 420, gbp_glance: 380, ai_share: 210, forms_inbox: 1180, easyleads_forms: 1150, people: 1100,
   el_kpi: 240, el_channels: 460, el_trend: 380, el_forms: 340, el_location: 340, el_inbox: 1180, forms_catalog: 640,
   ai_kpis: 250, ai_summary: 300, ai_growth: 330, ai_quality: 260, ai_monthly: 440, aio_trend: 360, aio_gaps: 440, aio_competitors: 400, aio_pages: 380, aio_history: 520};
@@ -4466,14 +4530,14 @@ const GMETA = {
 const WIC = {gsc_health: 'flag', insight_summary: 'text', insight_wins: 'up', goal_tracker: 'target', insight_scorecard: 'trophy', insight_compare: 'bars', insight_forecast: 'line', insight_weekday: 'cal',
   ga4_engagement: 'users', ga4_mix_shift: 'donut', ga4_conv_rate: 'line', ga4_lead_sources: 'flag', ga4_opportunity_pages: 'target', ga4_rising_pages: 'up', ga4_engaging_pages: 'page', ga4_unvisited: 'page',
   gsc_ctr_curve: 'line', gsc_brand: 'donut', gsc_questions: 'chat', gsc_query_length: 'bars', gsc_zero_click: 'search', gsc_page_two: 'up',
-  people: 'users', forms_kpi: 'table', forms_latest: 'users', forms_rate: 'target', forms_heatmap: 'cal', kw_wins: 'trophy', kw_close: 'up', kw_pages: 'page', gbp_glance: 'pin', ai_share: 'spark',
+  people: 'users', forms_kpi: 'table', forms_table: 'table', forms_latest: 'users', forms_rate: 'target', forms_heatmap: 'cal', kw_wins: 'trophy', kw_close: 'up', kw_pages: 'page', gbp_glance: 'pin', ai_share: 'spark',
   forms: 'table', ga4_pages: 'page', ga4_pathways: 'path', conv_trend: 'line', conv_by_channel: 'donut', conv_by_event: 'bars', conv_by_page: 'page', conv_list: 'table', traffic_trend: 'line', traffic_channels: 'table',
   ai_visits: 'line', ai_assistants: 'donut', ai_vs_channels: 'line', ai_keyevents: 'flag', ai_pages: 'page', ai_journeys: 'path', gai_impr: 'line', gai_pages: 'page', gai_organic: 'users',
   aio: 'quote', llm_share: 'donut', llm_checks: 'table', gsc_trend: 'line', gsc_pages: 'page', gsc_almost: 'up', gsc_lowctr: 'target', gsc_devices: 'device', gsc_countries: 'globe',
   kw_cards: 'grid', kw_table: 'table', kw_movers: 'up', kw_dist: 'donut', gbp_grids: 'grid', embed: 'globe',
   ai_kpis: 'bolt', ai_summary: 'text', ai_growth: 'up', ai_quality: 'target', ai_monthly: 'bars', aio_trend: 'line', aio_gaps: 'target', aio_competitors: 'users', aio_pages: 'page', aio_history: 'table',
   easyleads_forms: 'table', el_kpi: 'table', el_channels: 'donut', el_trend: 'line', el_forms: 'bars', el_location: 'pin', el_inbox: 'table', forms_catalog: 'page'};
-const WSRC = {gads_kpis: ['gads'], gads_trend: ['gads'], gads_campaigns: ['gads'], meta_kpis: ['facebook', 'instagram'], meta_campaigns: ['facebook', 'instagram'], social_kpis: ['facebook', 'instagram', 'linkedin'], social_posts: ['facebook', 'instagram', 'linkedin'], forms: [], people: [], easyleads_forms: [], el_kpi: [], el_channels: [], el_trend: [], el_forms: [], el_location: [], el_inbox: [], forms_catalog: [], forms_kpi: [], forms_latest: [], forms_heatmap: [], forms_rate: ['ga4'], ai_share: ['ChatGPT', 'ga4'], insight_summary: ['ga4', 'gsc', 'google'], insight_wins: ['ga4', 'gsc'], insight_scorecard: ['ga4', 'gsc', 'ChatGPT'], insight_compare: ['ga4', 'gsc'], insight_forecast: ['ga4'], insight_weekday: ['ga4'], goal_tracker: ['ga4', 'gsc'], conv_ai: ['ga4', 'ChatGPT', 'Perplexity'], ai_vs_channels: ['ChatGPT', 'google'], gai_organic: ['google', 'ga4'], aio: ['google'], kw_kpis: ['google'], embed: [], ai_kpis: ['ChatGPT', 'google'], ai_summary: ['ChatGPT', 'google'], ai_monthly: ['ChatGPT', 'google'], aio_trend: ['google'], aio_gaps: ['google'], aio_competitors: ['google'], aio_pages: ['google'], aio_history: ['google']};
+const WSRC = {gads_kpis: ['gads'], gads_trend: ['gads'], gads_campaigns: ['gads'], meta_kpis: ['facebook', 'instagram'], meta_campaigns: ['facebook', 'instagram'], social_kpis: ['facebook', 'instagram', 'linkedin'], social_posts: ['facebook', 'instagram', 'linkedin'], forms: [], people: [], easyleads_forms: [], el_kpi: [], el_channels: [], el_trend: [], el_forms: [], el_location: [], el_inbox: [], forms_catalog: [], forms_table: [], forms_kpi: [], forms_latest: [], forms_heatmap: [], forms_rate: ['ga4'], ai_share: ['ChatGPT', 'ga4'], insight_summary: ['ga4', 'gsc', 'google'], insight_wins: ['ga4', 'gsc'], insight_scorecard: ['ga4', 'gsc', 'ChatGPT'], insight_compare: ['ga4', 'gsc'], insight_forecast: ['ga4'], insight_weekday: ['ga4'], goal_tracker: ['ga4', 'gsc'], conv_ai: ['ga4', 'ChatGPT', 'Perplexity'], ai_vs_channels: ['ChatGPT', 'google'], gai_organic: ['google', 'ga4'], aio: ['google'], kw_kpis: ['google'], embed: [], ai_kpis: ['ChatGPT', 'google'], ai_summary: ['ChatGPT', 'google'], ai_monthly: ['ChatGPT', 'google'], aio_trend: ['google'], aio_gaps: ['google'], aio_competitors: ['google'], aio_pages: ['google'], aio_history: ['google']};
 const metaOf = type => {
   const def = W[type] || {}, g = GMETA[def.g] || GMETA.content;
   return {src: WSRC[type] || def.src || g.src, lbl: type === 'embed' ? '' : type === 'forms_catalog' ? 'Website + Easyleads' : /^(el_|easyleads)/.test(type) ? 'Easyleads' : /^(forms|people)/.test(type) ? 'Website forms' : g.lbl, ic: WIC[type] || g.ic, tint: g.tint};
