@@ -146,6 +146,10 @@ function rangeOf(p){
   return {key: String(p), since, end, prevSince, prevEnd, days, weekly: days > 35, label,
     text: prettyDate(since) + ' – ' + prettyDate(end)};
 }
+/* A widget's own period (cfg.period), or '' when it follows the board. */
+const ownPeriod = it => it && it.cfg && validPeriod(it.cfg.period) ? String(it.cfg.period) : '';
+/* The name of the month n months after last month (prettyMonth(0): last month, prettyMonth(1): this month). */
+const prettyMonth = n => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() - 1 + n, 1).toLocaleDateString('en-CA', {month: 'long'}); };
 /* Day or week buckets for charts over a range. */
 function buckets(R){
   const bucket = d => { if (!R.weekly) return d; const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return isoDay(t); };
@@ -489,6 +493,31 @@ body.rp-fs-on{overflow:hidden;}
 .rp-aia .rp-kpi-l{font-size:calc(14px * var(--t,1));font-weight:400;letter-spacing:.01em;text-transform:none;color:#555;text-align:left;}
 .rp-aa .rp-kpi-v{font-family:inherit;font-weight:700;color:#555;font-size:calc(40px * var(--s,1));line-height:1;margin:calc(16px * var(--s,1)) 0 8px;justify-content:center;flex-direction:column;align-items:center;gap:6px;}
 .rp-aia .rp-kpi-v{font-family:inherit;font-weight:700;color:#555;font-size:calc(40px * var(--s,1));line-height:1;margin:calc(16px * var(--s,1)) 0 8px;justify-content:center;flex-direction:column;align-items:center;gap:6px;}
+/* a number tile's value never runs out of its tile ("1 wk ago", long form names): capped to the tile's width */
+.rp-kpi{container-type:inline-size;min-width:0}
+.rp-kpi-v{max-width:100%;overflow-wrap:anywhere}
+.rp-aa .rp-kpi-v,.rp-aia .rp-kpi-v{font-size:min(calc(40px * var(--s,1)),13cqw);text-align:center}
+.rp-w.scaled .rp-kpi-v{font-size:min(calc(24px * var(--s,1)),13cqw)}
+/* a widget on its own period */
+.rp-perb{display:inline-flex;align-items:center;gap:5px;margin:4px 0 0 0;font-size:11.5px;font-weight:600;color:#6250d6;background:#f0eefc;border-radius:999px;padding:2px 9px 2px 7px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.rp-perb em{font-style:normal;font-weight:500;color:#8a84c9}
+.rp-perpick{display:inline-flex;align-items:center;gap:4px;color:#6250d6}
+.rp-perpick select{border:0;background:none;font:inherit;color:inherit;cursor:pointer;max-width:160px}
+/* hiding a submission (spam, tests) */
+.rp-fx-row{position:relative;flex:none;transition:opacity .25s,transform .25s}
+.rp-fx-row .rp-fx-card{width:100%}
+.rp-fx-row.bye{opacity:0;transform:translateX(24px)}
+.rp-fx-row.hid .rp-fx-card{opacity:.6;background:repeating-linear-gradient(135deg,transparent 0 10px,rgba(0,0,0,.025) 10px 20px)}
+.rp-fx-hide{position:absolute;right:12px;bottom:12px;display:inline-flex;align-items:center;gap:5px;border:1px solid #e3e6ea;background:#fff;border-radius:999px;padding:4px 11px;font:600 12px inherit;color:#5b6873;cursor:pointer;opacity:0;transform:translateY(4px);transition:opacity .2s,transform .2s,background .2s,color .2s,border-color .2s}
+.rp-fx-row:hover .rp-fx-hide,.rp-fx-row:focus-within .rp-fx-hide,.rp-fx-row.hid .rp-fx-hide{opacity:1;transform:none}
+.rp-fx-hide:hover{background:#fdecea;border-color:#f3c3bd;color:#c0392b}.rp-fx-row.hid .rp-fx-hide:hover{background:#e7f6ee;border-color:#bfe5cf;color:#1a7f4b}
+.rp-fx-hidt{border:1px dashed #cfd5da;background:#fff;border-radius:999px;padding:4px 12px;font:600 12px inherit;color:#5b6873;cursor:pointer;margin-left:auto;transition:all .2s}
+.rp-fx-hidt:hover,.rp-fx-hidt.on{border-style:solid;border-color:#6250d6;color:#6250d6}
+.rp-fx-hidt + .rp-fx-count{margin-left:10px}
+.rp-fx-toast{position:sticky;bottom:12px;margin:12px auto 0;width:max-content;max-width:100%;display:flex;align-items:center;gap:14px;background:#1e2a32;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;box-shadow:0 18px 40px -20px rgba(0,0,0,.6);animation:rpToastIn .3s ease;z-index:3}
+.rp-fx-toast button{border:0;background:none;color:#ffb27a;font:700 13px inherit;cursor:pointer}
+.rp-fx-toast.out{opacity:0;transform:translateY(8px);transition:all .3s}
+@keyframes rpToastIn{from{opacity:0;transform:translateY(8px)}}
 .rp-aa .rp-kpi-n{color:#8A949C;font-size:calc(12px * var(--t,1));}
 .rp-aia .rp-kpi-n{color:#8A949C;font-size:calc(12px * var(--t,1));}
 .rp-aa .rp-kpi svg:not(.rp-gl){width:100%;}
@@ -1468,14 +1497,17 @@ function fsIsTest(r, domain){
 /* opt.tests: keep test sends; opt.jobs: keep job applications. Both are left out by default, so the Leads widgets count real leads. */
 function formsModel(ctx, F, opt){
   opt = opt || {};
-  const all = (F && Array.isArray(F.rows) ? F.rows : []).filter(r => r && r.t), R = fsR(ctx.R);
+  const hid = new Set(ctx.formsHidden ? ctx.formsHidden() : []);
+  const all0 = (F && Array.isArray(F.rows) ? F.rows : []).filter(r => r && r.t), R = fsR(ctx.R);
+  const hidden = hid.size ? all0.filter(r => hid.has(fxKeyOf(r))) : [];
+  const all = hid.size && !opt.hidden ? all0.filter(r => !hid.has(fxKeyOf(r))) : all0;
   all.forEach(r => { if (r._t == null){ r._t = fsIsTest(r, ctx.domain); r._j = fsIsJob(r); } });
   const rows = all.filter(r => (opt.tests || !r._t) && (opt.jobs || !r._j));
   const cur = rows.filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), prev = rows.filter(r => fsDay(r) >= R.prevSince && fsDay(r) <= R.prevEnd);
   const count = (list, key) => { const m = {}; list.forEach(r => { const k = r[key] || '—'; m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(k => ({k, n: m[k]})).sort((a, b) => b.n - a.n); };
   const forms = count(rows, 'form').map(x => x.k);
   const live = rows.filter(r => r.origin === 'live').map(fsDay).sort();
-  return {tests: all.filter(r => r._t && fsDay(r) >= R.since && fsDay(r) <= R.end).length, jobs: cur.filter(r => r._j).length, rows, cur, prev, count, forms, details: !!(F && F.details), first: (F && F.first) || '', liveSince: live[0] || '', hasPrev: !!(F && F.first && F.first <= R.prevEnd)};
+  return {hiddenRows: hidden.filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), tests: all.filter(r => r._t && fsDay(r) >= R.since && fsDay(r) <= R.end).length, jobs: cur.filter(r => r._j).length, rows, cur, prev, count, forms, details: !!(F && F.details), first: (F && F.first) || '', liveSince: live[0] || '', hasPrev: !!(F && F.first && F.first <= R.prevEnd)};
 }
 /* One submission, every field. */
 function fsOpen(ctx, r, M){
@@ -3251,6 +3283,8 @@ const FX_PRIVATE = /name|e-?mail|correo|phone|tel[eé]fono|mobile|cell|company|e
 const FX_PROV = {AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', NT: 'Northwest Territories',
 NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Quebec', SK: 'Saskatchewan', YT: 'Yukon'};
 const fxAttr = s => String(s).replace(/["\\]/g, '\\$&');
+/* One submission's key for hiding it: when it was sent, the form and the page (the same on every report and link, names or not). */
+const fxKeyOf = r => [String(r.t || ''), String(r.form || ''), String(r.page || '')].join('|');
 const fxSecretOk = s => /^[a-f0-9]{32}$/.test(String(s || ''));
 /* Every widget that lists form submissions (website and Easyleads). */
 const FX_TYPES = /^(forms|easyleads_forms|forms_[a-z_]+|el_[a-z_]+)$/;
@@ -3311,6 +3345,15 @@ const d = new Date(String(t || '')); if (isNaN(d)) return '';
 const days = Math.floor((Date.now() - d) / 864e5);
 return days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 7 ? days + ' days ago' : days < 60 ? Math.round(days / 7) + ' wk ago' : days < 730 ? Math.round(days / 30.4) + ' mo ago' : Math.round(days / 365) + ' yr ago';
 };
+/* A short note at the bottom of a widget, with Undo. */
+function fxToast(h, msg, undo){
+  const old = h.querySelector('.rp-fx-toast'); if (old) old.remove();
+  const t = document.createElement('div'); t.className = 'rp-fx-toast'; t.setAttribute('role', 'status');
+  t.innerHTML = '<span>' + esc(msg) + '</span>' + (undo ? '<button type="button">Undo</button>' : '');
+  (h.querySelector('.rp-fx') || h).appendChild(t);
+  if (undo) t.querySelector('button').addEventListener('click', () => { t.remove(); undo(); });
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, 5000);
+}
 /* The rows on screen as a spreadsheet file (Excel-safe: a cell can't start a formula). */
 function fxCsv(rows, facets, det){
 const cols = [['Sent', r => String(r.t || '').replace('T', ' ')], ['Form', r => r.form], ['Page', r => r.page]]
@@ -3376,7 +3419,8 @@ const valOf = (r, d) => d === 'form' ? r.form || '—' : d === 'page' ? r.page |
 const formCol = k => FS_FORM[Math.max(0, M.forms.indexOf(k)) % FS_FORM.length];
 const dimCol = (d, v) => d === 'form' ? formCol(v) : d === 'channel' ? fsChColor(v) : d === 'grp' ? elGrpColor(v) : '#0f7a58';
 const sel = {};
-let q = '', sort = 'new', shown = 30, open = '';
+let q = '', sort = 'new', shown = 30, open = '', showHid = false;
+const canHide = !!ctx.hideForm, hidRows = M.hiddenRows || [];
 
 /* Headline numbers. */
 const people = det ? new Set(cur.map(r => String(r.email || r.name || '').toLowerCase()).filter(Boolean)).size : 0;
@@ -3421,18 +3465,19 @@ const nm = det ? (r.name || r.email || 'No name given') : r.form;
 const col = fxColor(det ? (r.email || r.name || r.form) : r.form);
 const where = facets.map(k => r._f[k]).filter(Boolean).join(' · ');
 const l2 = det ? [r.email, r.phone].filter(Boolean).map(v => fxHl(v, t)).join(' · ') : (r.page ? '<span class="aiv-page">' + fxHl(r.page, t) + '</span>' : '');
-return '<button type="button" class="rp-fx-card" role="listitem" data-i="' + i + '"><span class="rp-fx-av" style="--c:' + col + '">' + esc(fxInitials(det ? (r.name || r.email) : r.form)) + '</span>' +
+return '<div class="rp-fx-row' + (r.__hid ? ' hid' : '') + '" role="listitem"><button type="button" class="rp-fx-card" data-i="' + i + '"><span class="rp-fx-av" style="--c:' + col + '">' + esc(fxInitials(det ? (r.name || r.email) : r.form)) + '</span>' +
 '<span class="rp-fx-main"><span class="rp-fx-l1"><b>' + fxHl(nm, t) + '</b>' + (det && r.company ? '<span>' + fxHl(r.company, t) + '</span>' : '') + '<time title="' + esc(fsWhen(r)) + '">' + esc(fsWhen(r)) + '</time></span>' +
 (l2 ? '<span class="rp-fx-l2">' + l2 + '</span>' : '') +
 (det && r.message ? '<span class="rp-fx-msg">' + fxHl(r.message, t) + '</span>' : '') +
 '<span class="rp-fx-tags">' + (det ? '<span><i style="--c:' + formCol(r.form) + '"></i>' + fxHl(r.form, t) + '</span>' : '') +
 (where ? '<span>' + glyph('pin', 12) + fxHl(where, t) + '</span>' : '') +
-(r.channel && r.channel !== 'Not tracked yet' ? '<span><i style="--c:' + fsChColor(r.channel) + '"></i>' + esc(r.channel) + '</span>' : '') + '</span></span></button>';
+(r.channel && r.channel !== 'Not tracked yet' ? '<span><i style="--c:' + fsChColor(r.channel) + '"></i>' + esc(r.channel) + '</span>' : '') + '</span></span></button>' +
+(canHide ? '<button type="button" class="rp-fx-hide" data-hide="' + i + '" title="' + (r.__hid ? 'Show it again on every report and link' : 'Spam or a test? Take it off every report and link for this client (the team can show it again)') + '">' + (r.__hid ? '↺ Show again' : '<span aria-hidden="true">×</span>Hide') + '</button>' : '') + '</div>';
 };
 let view = [];
 const draw = () => {
 const t = terms();
-view = cur.filter(r => match(r));
+view = showHid ? hidRows.map(r => { r._f = r._f || fxFacetsOf(r); r.__hid = true; r._q = r._q || [r.name, r.email, r.form, r.page].filter(Boolean).join(' ').toLowerCase(); return r; }).filter(r => match(r)) : cur.filter(r => match(r));
 const nm = r => String(r.name || r.email || '~').toLowerCase();
 view.sort(sort === 'old' ? (a, b) => a.t < b.t ? -1 : 1 : sort === 'name' ? (a, b) => nm(a) < nm(b) ? -1 : nm(a) > nm(b) ? 1 : 0
 : sort === 'form' ? (a, b) => a.form < b.form ? -1 : a.form > b.form ? 1 : a.t < b.t ? 1 : -1 : (a, b) => a.t < b.t ? 1 : -1);
@@ -3444,7 +3489,8 @@ const on = Object.keys(sel).filter(d => sel[d]);
 h.querySelector('[data-chips]').innerHTML = on.map(d => '<button type="button" class="rp-fx-chip" data-unset="' + esc(d) + '"><span>' + esc((DIMS.find(x => x[0] === d) || [0, d])[1]) + '</span>' + esc(sel[d]) + '<b aria-label="Remove">×</b></button>').join('') +
 (q.trim() ? '<button type="button" class="rp-fx-chip" data-unset="__q"><span>Search</span>“' + esc(q.trim()) + '”<b aria-label="Remove">×</b></button>' : '') +
 (on.length + (q.trim() ? 1 : 0) > 1 ? '<button type="button" class="rp-fx-clear" data-clear>Clear all</button>' : '') +
-'<span class="rp-fx-count">' + (view.length === cur.length ? fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') : fmt(view.length) + ' of ' + fmt(cur.length)) + '</span>';
+(canHide && (hidRows.length || showHid) ? '<button type="button" class="rp-fx-hidt' + (showHid ? ' on' : '') + '" data-hidt>' + (showHid ? '← Back to the inbox' : fmt(hidRows.length) + ' hidden · show') + '</button>' : '') +
+'<span class="rp-fx-count">' + (showHid ? fmt(view.length) + ' hidden' : view.length === cur.length ? fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') : fmt(view.length) + ' of ' + fmt(cur.length)) + '</span>';
 h.querySelector('[data-side]').innerHTML = (facets[0] ? bars('f:' + facets[0], 'Where they’re from' + (facets[0] === 'Province' ? '' : ': ' + facets[0]), 8) : '') +
 bars('grp', 'Source', 5) + bars('form', 'Forms', 6) + (facets[1] ? bars('f:' + facets[1], facets[1], 6) : bars('page', 'Pages', 6));
 listEl.innerHTML = view.length ? view.slice(0, shown).map((r, i) => card(r, i, t)).join('') +
@@ -3487,6 +3533,13 @@ const bar = t.closest('[data-bar]'); if (bar) return set(bar.dataset.bar, bar.da
 const un = t.closest('[data-unset]'); if (un){ if (un.dataset.unset === '__q'){ q = ''; qEl.value = ''; } else sel[un.dataset.unset] = ''; shown = 30; return draw(); }
 if (t.closest('[data-clear]')){ Object.keys(sel).forEach(k => { sel[k] = ''; }); q = ''; qEl.value = ''; shown = 30; return draw(); }
 if (t.closest('[data-more]')){ shown += 30; return draw(); }
+if (t.closest('[data-hidt]')){ showHid = !showHid; shown = 30; return draw(); }
+const hb = t.closest('[data-hide]');
+if (hb){ const r = view[Number(hb.dataset.hide)]; if (!r) return; const on = !r.__hid, row = hb.closest('.rp-fx-row');
+  const go = () => { ctx.hideForm(r, on); if (on){ cur.splice(cur.indexOf(r), 1); r.__hid = true; hidRows.push(r); } else { hidRows.splice(hidRows.indexOf(r), 1); delete r.__hid; cur.push(r); }
+    draw(); fxToast(h, on ? 'Hidden from every report and link for this client' : 'Showing again on every report and link', on ? () => { ctx.hideForm(r, false); hidRows.splice(hidRows.indexOf(r), 1); delete r.__hid; cur.push(r); draw(); } : null); };
+  if (row && on && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)){ row.classList.add('bye'); setTimeout(go, 260); } else go();
+  return; }
 const k = t.closest('.rp-kpi[data-k]'); if (k && k.dataset.k.indexOf('fx||') === 0){ const p = k.dataset.k.split('||'); return set(p[1], p.slice(2).join('||')); }
 const c = t.closest('.rp-fx-card'); if (c && view[Number(c.dataset.i)]) return fxOpen(ctx, view[Number(c.dataset.i)], M.rows, terms());
 });
@@ -3494,7 +3547,7 @@ const c = t.closest('.rp-fx-card'); if (c && view[Number(c.dataset.i)]) return f
 root.addEventListener('keydown', e => {
 if (e.key === 'Escape' && open){ closePop(); return; }
 const c = e.target.closest && e.target.closest('.rp-fx-card');
-if (c && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){ e.preventDefault(); const n = e.key === 'ArrowDown' ? c.nextElementSibling : c.previousElementSibling; if (n && n.classList.contains('rp-fx-card')) n.focus(); }
+if (c && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){ e.preventDefault(); const all = Array.from(listEl.querySelectorAll('.rp-fx-card')), n = all[all.indexOf(c) + (e.key === 'ArrowDown' ? 1 : -1)]; if (n) n.focus(); }
 if (e.key === 'ArrowDown' && e.target === qEl){ e.preventDefault(); const f = listEl.querySelector('.rp-fx-card'); if (f) f.focus(); }
 });
 h.querySelector('[data-csv]').addEventListener('click', () => {
@@ -4867,11 +4920,15 @@ function renderBoard(root, o){
     const canPush = o.mode === 'team' && !def.internal;
     const sizeKey = it.cols && SIZE_COLS[it.size] !== it.cols ? '' : (it.size || 'l');
     const aaLogo = aa && m.src.length && BRAND[m.src[0]] ? '<span class="rp-aalogo">' + logo(m.src[0], 16) + '</span>' : '';
+    const ownP = ownPeriod(it), ownR = ownP ? rangeOf(ownP) : null, dated = !def.sec && !def.form && (def.needs || []).length > 0;
+    const perBadge = ownR ? '<span class="rp-perb" title="This widget always shows ' + esc(ownR.label.toLowerCase()) + ', whatever period the report is on. Right now: ' + esc(ownR.text) + '">' + glyph('cal', 11) + esc(ownR.label) + ' <em>' + esc(ownR.text) + '</em></span>' : '';
+    const perPick = o.editable && dated ? '<span class="rp-ib rp-edit-only rp-perpick" title="The period this widget shows. “Follow the report” uses the report’s period; anything else stays fixed, and moves on by itself (Last month shows November in December, December in January)">' + glyph('cal', 12) +
+      '<select data-wper aria-label="Period"><option value="">Follow the report</option>' + PERIODS.map(x => '<option value="' + x[0] + '"' + (x[0] === ownP ? ' selected' : '') + '>Always ' + esc(x[1].toLowerCase()) + '</option>').join('') + '</select></span>' : '';
     el.innerHTML = '<div class="rp-wh"><div class="rp-wt">' + (def.plain && !(it.cfg && it.cfg.title) ? '' : wIcon(it.type)) + '<div style="min-width:0"><h3><span class="rp-drag" title="Drag to move, or click then click where it should go" aria-hidden="true">⠿</span>' + aaLogo + (def.sec && !(it.cfg && it.cfg.title) ? '' : esc(title)) + '</h3>' +
-      (o.mode === 'team' && def.d && !def.plain ? '<p>' + esc(def.d) + '</p>' : '') + (def.plain ? '' : srcChip(it.type)) + '</div></div><div class="rp-acts">' +
+      (o.mode === 'team' && def.d && !def.plain ? '<p>' + esc(def.d) + '</p>' : '') + (def.plain ? '' : srcChip(it.type)) + perBadge + '</div></div><div class="rp-acts">' +
       (o.onShareWidget && !def.internal && !def.sec ? '<button type="button" class="rp-ib" data-wshare title="A public link to just this widget, in the client-report look, for the period picked here">' + glyph('link', 12) + 'Share</button>' : '') +
       (canPush ? '<button type="button" class="rp-ib' + (pushed ? ' on' : '') + '" data-push title="' + (pushed ? 'Already in the client report: click to remove it there' : 'Add a copy to the client report') + '">' + (pushed ? '✓ In client report' : '→ Client report') + '</button>' : '') +
-      (o.editable ? '<span class="rp-ib rp-edit-only"><select data-size aria-label="Width">' + (sizeKey ? '' : '<option value="" selected>' + colsOf(it) + ' of 12</option>') +
+      perPick + (o.editable ? '<span class="rp-ib rp-edit-only"><select data-size aria-label="Width">' + (sizeKey ? '' : '<option value="" selected>' + colsOf(it) + ' of 12</option>') +
           SIZES.map(s => '<option value="' + s[0] + '"' + (s[0] === sizeKey ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></span>' +
         (free ? '<button type="button" class="rp-ib rp-edit-only" data-fit title="Make the height fit what the widget shows">Fit height</button>'
           : (it.h ? '<button type="button" class="rp-ib rp-edit-only" data-autoh title="Let the height follow the content again">Auto height</button>' : '') +
@@ -4886,13 +4943,16 @@ function renderBoard(root, o){
     if (fsum){ const fb = document.createElement('span'); fb.className = 'rp-fltb'; fb.title = 'This widget is filtered: ' + fsum; fb.innerHTML = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' + esc(fsum.length > 42 ? fsum.slice(0, 40) + '…' : fsum); el.appendChild(fb); el.classList.add('has-flt'); }
     watchScale(el, it, def);
 
+    /* A widget can keep its own period ("always last month"), whatever the board shows; it draws and reads with those dates. */
+    const own = ownPeriod(it);
+    const wctx = own && (!ctx.R || ctx.R.key !== own) ? Object.assign(Object.create(ctx), {R: rangeOf(own), ownPeriod: own}) : ctx;
     /* data */
     const needs = def.needs || [];
     const LIMIT = 45000;
     const timed = (n) => new Promise(res => {
       let settled = false;
       const t = setTimeout(() => { if (!settled){ settled = true; res([n, null, new Error('This is taking longer than usual: the data source didn’t answer in time.')]); } }, LIMIT);
-      ctx.get(n).then(v => { if (!settled){ settled = true; clearTimeout(t); res([n, v]); } }, e => { if (!settled){ settled = true; clearTimeout(t); res([n, null, e]); } });
+      wctx.get(n).then(v => { if (!settled){ settled = true; clearTimeout(t); res([n, v]); } }, e => { if (!settled){ settled = true; clearTimeout(t); res([n, null, e]); } });
     });
     let slowT = 0;
     const load = () => { clearTimeout(slowT); slowT = setTimeout(() => { const l = body.querySelector('.rp-load'); if (l && !l.querySelector('.rp-slow')) l.insertAdjacentHTML('beforeend', '<span class="rp-slow">Still reading…</span>'); }, 6000);
@@ -4906,7 +4966,7 @@ function renderBoard(root, o){
       body.innerHTML = '';
       /* the widget's own filter (widget-filters.js): it sees only the rows it was narrowed to */
       const DD = window.EDGE_wfilter ? EDGE_wfilter.apply(it, D) : D;
-      try{ def.render(body, ctx, it, DD); }
+      try{ def.render(body, wctx, it, DD); }
       catch(err){ console.warn('widget', it.type, err); body.innerHTML = '<div class="rp-err">This widget couldn’t draw: ' + esc(err.message) + '</div>'; }
       if (it.h || free) body.querySelectorAll('.aiv-scroll').forEach(x => { x.style.maxHeight = 'none'; });
       body.querySelectorAll(':scope > .rp-err').forEach(er => { if (er.querySelector('.rp-retry')) return; er.insertAdjacentHTML('beforeend', ' <button type="button" class="rp-retry">Try again</button>'); er.querySelector('.rp-retry').addEventListener('click', ev => { ev.stopPropagation(); body.innerHTML = '<div class="rp-load"><span class="aiv-spin"></span></div>'; load(); }); });
@@ -4927,6 +4987,12 @@ function renderBoard(root, o){
     if (pb) pb.addEventListener('click', () => { o.onPush && o.onPush(it); });
     const wsb = el.querySelector('[data-wshare]');
     if (wsb) wsb.addEventListener('click', () => o.onShareWidget(it));
+    const wp = el.querySelector('[data-wper]');
+    if (wp) wp.addEventListener('change', () => {
+      it.cfg = it.cfg || {};
+      if (wp.value && validPeriod(wp.value)) it.cfg.period = wp.value; else delete it.cfg.period;
+      commit(); redraw();
+    });
     const sz = el.querySelector('[data-size]');
     if (sz) sz.addEventListener('change', () => {
       if (!sz.value) return;
@@ -5785,7 +5851,7 @@ function drawMember(v, c, ctx, R, m){
     pushed: new Set(R.client.items.map(x => x.from).filter(Boolean)),
     onItems: () => { saveMember(m); const L = (m.links || {})[c.id]; if (L){ clearTimeout(pubTimers['m' + m.id + c.id]); pubTimers['m' + m.id + c.id] = setTimeout(() => publishMember(c, m, L).catch(e => console.warn('member publish', e)), 2500); } },
     onPeriod: p => { m.period = p; saveState(); draw(); },
-    onShareWidget: it => shareWidget(c, it, per),
+    onShareWidget: it => shareWidget(c, it, ownPeriod(it) || per),
     onPush: it => pushToClient(c, it),
     emptyHtml: '<h3>' + esc(firstName(m)) + '’s dashboard is empty</h3><div>Add the widgets ' + esc(firstName(m)) + ' checks most. The <b>★ Popular</b> tab lists their starred widgets.<br>This layout follows them to every client.</div>' +
       '<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="aiv-btn go" type="button" data-empty-add>+ Add widgets</button><button class="aiv-btn" type="button" data-mstars>Add all ' + esc(firstName(m)) + '’s starred widgets</button></div>',
@@ -5973,9 +6039,14 @@ function ctxFor(c){
     });
   };
   ctx.people = peopleStore(c);
+  /* Form submissions the team took out of every report and link for this client (spam, tests…). */
+  ctx.formsHidden = () => Array.isArray(c.formsHidden) ? c.formsHidden : [];
+  ctx.hideForm = (r, on) => { const k = fxKeyOf(r), L = ctx.formsHidden().filter(x => x !== k); if (on) L.push(k); c.formsHidden = L.slice(-5000); saveState(); republishFor(c); };
   const noTracker = () => Promise.reject(new Error('Connect the AI Visibility Tracker first (AI Visibility tab, ⚙).'));
   const noSite = () => Promise.reject(new Error('Add this client’s website on the Dashboard tab first.'));
-  ctx.get = name => {
+  /* A widget with its own period (cfg.period) asks through a copy of ctx carrying its dates (this.R). */
+  ctx.get = function(name){
+    const self = this && this.R ? this : ctx;
     if (name === 'kw') return Promise.resolve(kwRows(c));
     if (name === 'gbp') return Promise.resolve(gbpSummary(gbpsFor(c)));
     /* Paid ads and social media: kept by the Google Ads section (edge-os.js), not the tracker. */
@@ -5985,7 +6056,7 @@ function ctxFor(c){
     if (domain.indexOf('.') < 0) return noSite();
     if (!s.url || !s.key) return noTracker();
     if (name === 'feed') return dc.feed || (dc.feed = AIV.getFeed(domain).catch(e => { dc.feed = null; throw e; }));
-    const R = ctx.R;
+    const R = self.R;
     if (name === 'g4'){
       const k = R.prevSince + '|' + R.end;
       return dc.g4[k] || (dc.g4[k] = swr('g4', k, () => AIV.apiGet(s.url, {action: 'ga4report', domain, key: s.key, start: R.prevSince, end: R.end}), v => { dc.g4[k] = v; }).catch(e => { delete dc.g4[k]; throw e; }));
@@ -6031,17 +6102,17 @@ if (name === 'formsc') return ctx.get('forms');
 return Promise.reject(new Error('Unknown data source ' + name));
   };
   /* Pathways for one traffic type (all, organic, paid, direct, referral, other). */
-  ctx.loadPathway = (ch, geo) => {
+  ctx.loadPathway = function(ch, geo){
     if (domain.indexOf('.') < 0) return noSite();
     if (!s.url || !s.key) return noTracker();
-    const R = ctx.R, k = R.since + '|' + R.end + '|' + (ch || 'all') + '|' + (geo || '');
+    const R = (this && this.R) || ctx.R, k = R.since + '|' + R.end + '|' + (ch || 'all') + '|' + (geo || '');
     return dc.pw[k] || (dc.pw[k] = swr('pathway', k, () => AIV.apiGet(s.url, Object.assign({action: 'pathway', domain, key: s.key, start: R.since, end: R.end, channel: ch || 'all'}, geo ? {geo} : {}))
       .then(r => { if (r && r.error) throw new Error(r.error); return r; }), v => { dc.pw[k] = v; }).catch(e => { delete dc.pw[k]; throw e; }));
   };
   /* One page, day by day (Page performance widget). */
-  ctx.loadPage = path => {
+  ctx.loadPage = function(path){
     if (!s.url || !s.key || domain.indexOf('.') < 0) return Promise.reject(new Error('The tracker isn’t connected.'));
-    const R = ctx.R, k = R.since + '|' + R.end + '|' + path;
+    const R = (this && this.R) || ctx.R, k = R.since + '|' + R.end + '|' + path;
     return dc.pg[k] || (dc.pg[k] = AIV.apiGet(s.url, {action: 'pages', domain, key: s.key, start: R.prevSince, split: R.since, end: R.end, path}).catch(e => { delete dc.pg[k]; throw e; }));
   };
   /* Form inbox: let one client report link see who sent each website form (registers or removes that link's secret on the tracker). */
@@ -6152,7 +6223,7 @@ function draw(){
       onBrand: b => { R.team.brand = b; persist(c, 'team'); panelOpen.rteam = 'brand'; draw(); },
       onItems: () => persist(c, 'team'),
       onPeriod: p => { R.team.period = p; persist(c, 'team'); draw(); },
-      onShareWidget: it => shareWidget(c, it, validPeriod(R.team.period) ? R.team.period : '30'),
+      onShareWidget: it => shareWidget(c, it, ownPeriod(it) || (validPeriod(R.team.period) ? R.team.period : '30')),
       onPush: it => pushToClient(c, it),
       actionsHtml: '<button class="aiv-btn" type="button" data-tpl style="display:inline-flex;align-items:center;gap:6px" title="Save this layout as a template, or apply a template to many clients">' + glyph('grid', 14) + 'Templates</button>' + '<button class="aiv-btn" type="button" data-reset title="Put back the default set of widgets">Reset layout</button>'}, logosFor(c, R.team)));
     v.querySelector('[data-tpl]').addEventListener('click', () => openTemplates(c));
@@ -6442,6 +6513,7 @@ async function buildDoc(c, over){
     period, periods: over ? (over.periods || [period]) : clientPeriods(R), showDates: R.client.showDates !== false, drill: over ? !!over.drill : !!R.client.drill,
     layout: JSON.stringify(items.map(i => Object.assign(layoutOf(i), {cfg: i.cfg || {}}))), updatedAt: Date.now(),
     feedUrl: s.url || '', cms: String(c.cms || '').slice(0, 60)};
+  if (Array.isArray(c.formsHidden) && c.formsHidden.length) doc.formsHidden = JSON.stringify(c.formsHidden.slice(-5000));
   /* Branding travels with the report; keyword and map grids are stored on their own so they show even when the data copy is too big to keep. */
   const lg = logosFor(c, R.client), br = R.client.brand || {};
   doc.brand = JSON.stringify({agency: br.agency !== false, accent: br.accent || '', banner: !!br.banner, logoH: Number(br.logoH) || 44});
@@ -6542,7 +6614,7 @@ async function shareWidget(c, it, period){
       const embed = '<iframe src="' + url + '" style="width:100%;height:900px;border:0" loading="lazy" title="' + title.replace(/"/g, '') + '"></iframe>';
       body.innerHTML = '<div class="rp-share">' + (note ? '<p class="aiv-status" style="margin:0 0 10px">' + esc(note) + '</p>' : '') +
         '<h4 style="margin:0 0 4px;font-size:13.5px">Client link (public)</h4>' +
-        '<p class="aiv-cap" style="margin:0 0 8px">Anyone with this link sees <b>' + esc(title) + '</b> on its own, in the client-report look, for <b>' + esc(PR.label || period) + '</b> (' + esc(PR.text) + '). Numbers stay up to date.</p>' +
+        '<p class="aiv-cap" style="margin:0 0 8px">Anyone with this link sees <b>' + esc(title) + '</b> on its own, in the client-report look, for <b>' + esc(PR.label || period) + '</b> (' + esc(PR.text) + ' today). ' + (ownPeriod(it) ? 'It always shows ' + esc((PR.label || '').toLowerCase()) + ', so it moves on by itself' + (period === 'lastMonth' ? ': next month it shows ' + esc(prettyMonth(1)) + ' without a new link' : '') + '. ' : 'To keep it on a fixed period that moves on by itself (like “Always last month”), pick it in this widget’s Period menu while editing, then share again. ') + 'Numbers stay up to date.</p>' +
         '<input readonly data-f="l" value="' + esc(url) + '">' +
         '<label class="aiv-cap"><b>Embed code</b></label><textarea readonly rows="2" data-f="e">' + esc(embed) + '</textarea>' +
         '<div class="aiv-actions"><button class="aiv-btn" type="button" data-copy="l">Copy link</button><button class="aiv-btn" type="button" data-copy="e">Copy embed code</button>' +
@@ -6582,6 +6654,23 @@ async function shareWidget(c, it, period){
   });
 }
 const pubTimers = {};
+/* After a submission is hidden or shown again: every live copy for this client is published again, so the
+   client report, widget share links (and their embeds) and people's dashboards all drop it within seconds. */
+function republishFor(c){
+  clearTimeout(pubTimers['fx' + c.id]);
+  pubTimers['fx' + c.id] = setTimeout(async () => {
+    try{ autoPublish(c); }catch(e){}
+    if (typeof fbDb === 'undefined' || !fbDb) return;
+    const R = reportsOf(c);
+    for (const it of (R.team.items || []).filter(i => FX_TYPES.test(i.type))){
+      for (const p of PERIODS.map(x => x[0])){
+        const id = widgetLinkOf(c, it, p);
+        try{ const d = await fbDb.collection('publicViews').doc(id).get(); if (d.exists && (d.data() || {}).type === 'clientreport') await publishWidget(c, it, p, id); }catch(e){ console.warn('republish widget link', e); }
+      }
+    }
+    for (const m of members()){ const L = (m.links || {})[c.id]; if (L && memItems(m).some(i => FX_TYPES.test(i.type))) publishMember(c, m, L).catch(e => console.warn('member publish', e)); }
+  }, 1500);
+}
 function autoPublish(c){
   const R = reportsOf(c);
   if (!R.client.publishedAt) return;
@@ -6621,7 +6710,7 @@ window.EdgeReportsApp = {
   leave: () => { if (activeTab) show(null); },
   W, G, metaOf, logo, glyph, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
   persistClient: c => { persist(c, 'client'); autoPublish(c); },
-  persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), shareWidget: (c, it, p) => shareWidget(c, it, p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
+  persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
   share: (v, c) => share(v, c), regenerate: (v, c) => regenerate(v, c), openTemplates: c => openTemplates(c), brandPanel: (host, o) => brandPanel(host, o), datePanel: (host, c, R) => datePanel(host, c, R),
   redraw: () => { try{ draw(); }catch(e){} },
   clientItems: c => reportsOf(c).client.items.slice(),

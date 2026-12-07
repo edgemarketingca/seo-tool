@@ -83,7 +83,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="ai-visibility.js?v=20261203c"></script>
 <script src="ai-report2.js?v=15"></script>
-<script src="reports.js?v=20261204b"></script>
+<script src="reports.js?v=20261207a"></script>
 <script src="aa-mirror.js?v=6"></script>
 <script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>
@@ -167,10 +167,13 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
     const live = {feed: null, people: null, g4: {}, gsc: {}, pages: {}, pg: {}, pathway: {}, pw: {}, forms: {}, easyleads: {}, formsc: {}, gsch: {}};
     /* Stored copy for the period the report was published with; live numbers (read-only token) for everything else. */
     const ctxFor = () => {
-      const ctx = {domain: view.domain, clientName: view.clientName || '', cms: String(view.cms || ''), kwShare: /^kwreport-[\w-]+$/.test(String(view.kwShare || '')) ? String(view.kwShare) : ''};
+      const hiddenForms = (() => { try{ const a = JSON.parse(view.formsHidden || '[]'); return Array.isArray(a) ? a.map(String).slice(0, 5000) : []; }catch(e){ return []; } })();
+      const ctx = {formsHidden: () => hiddenForms, domain: view.domain, clientName: view.clientName || '', cms: String(view.cms || ''), kwShare: /^kwreport-[\w-]+$/.test(String(view.kwShare || '')) ? String(view.kwShare) : ''};
       const fromSnap = n => snap && snap[n] && snap.period === period ? snap[n] : null;
       const canLive = !!(view.feedUrl && view.token);
-      ctx.get = name => {
+      /* A widget with its own period (cfg.period) asks through a copy of ctx carrying its dates (this.R). */
+      ctx.get = function(name){
+        const self = this && this.R ? this : ctx;
         if (name === 'kw' && kwStored) return Promise.resolve(kwStored);
         if (name === 'gbp' && gbpStored) return Promise.resolve(gbpStored);
         if (name === 'chan') return chanStored ? Promise.resolve(chanStored) : Promise.reject(new Error('Not available yet.'));
@@ -198,7 +201,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
             return {rows: old.concat(tag(res[0], 'web'), tag(res[1], 'el')), details: false};
           });
         }
-        const R = ctx.R;
+        const R = self.R;
         if (name === 'pathway'){
           const stored = fromSnap('pathway');
           if (!canLive) return stored ? Promise.resolve(stored) : Promise.reject(new Error('Not available.'));
@@ -207,7 +210,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
         }
         if (!live[name]) return Promise.reject(new Error('Not available.'));
         const k = name === 'g4' || name === 'forms' || name === 'formsc' || name === 'easyleads' ? R.prevSince + '|' + R.end : name === 'pages' ? R.prevSince + '|' + R.since + '|' + R.end : R.since + '|' + R.end;
-        const stored = fromSnap(name);
+        const stored = self.R === ctx.R ? fromSnap(name) : null;
         if (live[name][k]) return live[name][k];
         if (!canLive) return stored ? Promise.resolve(stored) : Promise.reject(new Error('Not available.'));
         const p = AIV.apiGet(view.feedUrl, name === 'g4'
@@ -229,14 +232,14 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
       };
       /* One page, day by day (Page performance widget), with the report's read-only token. */
       /* Pathways for a traffic type and a place, with the report's read-only token. */
-      if (canLive) ctx.loadPathway = (ch, geo) => {
-        const R = ctx.R, k = R.since + '|' + R.end + '|' + (ch || 'all') + '|' + (geo || '');
+      if (canLive) ctx.loadPathway = function(ch, geo){
+        const R = (this && this.R) || ctx.R, k = R.since + '|' + R.end + '|' + (ch || 'all') + '|' + (geo || '');
         return live.pw[k] || (live.pw[k] = AIV.apiGet(view.feedUrl, Object.assign({action: 'pathway', domain: view.domain, t: view.token, start: R.since, end: R.end, channel: ch || 'all'}, geo ? {geo: String(geo).slice(0, 90)} : {}))
           .then(r => { if (r && r.error) throw new Error(r.error === 'busy, try again in a few minutes' ? 'Too many changes at once. Wait a minute and try again.' : r.error); return r; })
           .catch(e => { delete live.pw[k]; throw e; }));
       };
-      if (canLive) ctx.loadPage = path => {
-        const R = ctx.R, k = R.since + '|' + R.end + '|' + path;
+      if (canLive) ctx.loadPage = function(path){
+        const R = (this && this.R) || ctx.R, k = R.since + '|' + R.end + '|' + path;
         return live.pg[k] || (live.pg[k] = AIV.apiGet(view.feedUrl, {action: 'pages', domain: view.domain, t: view.token, start: R.prevSince, split: R.since, end: R.end, path: String(path).slice(0, 300)})
           .catch(e => { delete live.pg[k]; throw e; }));
       };
