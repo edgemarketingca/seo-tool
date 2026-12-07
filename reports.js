@@ -3603,7 +3603,10 @@ const ftDetails = r => {
   Object.keys(f).forEach(k => {
     const v = f[k] == null ? '' : String(f[k]).trim();
     if (!v || FT_SKIP.test(k.trim()) || seen.has(v.toLowerCase())) return;
-    seen.add(v.toLowerCase()); out.push([k, v]);
+    seen.add(v.toLowerCase());
+    /* a checkbox whose answer repeats its own long label: just the answer */
+    const kk = k.trim().toLowerCase();
+    out.push([kk.length > 40 && v.toLowerCase().indexOf(kk.slice(0, 40)) === 0 ? '' : k, v]);
   });
   return out;
 };
@@ -3634,7 +3637,8 @@ render(h, ctx, w, D){
     (cur.length ? '<div class="rp-ft-wrap"' + (w && w.h ? ' style="max-height:' + Math.max(260, w.h - 330) + 'px"' : '') + '><table class="rp-ft-t"><thead><tr>' + head.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + cur.map(row).join('') + '</tbody></table></div>'
       : '<div class="rp-ft-empty">No form submissions in ' + esc((ctx.R.label || 'this period').toLowerCase()) + '.</div>') +
     '<p class="aiv-foot">' + fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') + ', ' + esc(ctx.R.text || '') + ', newest first. ' +
-    (ctx.team ? 'Names and contact details are for the team; a client’s link shows them only when “Let the client click into form submissions” is on in the client report.' : det ? 'Contact details are shared on this report by EDGE Marketing.' : 'Names and contact details aren’t shown on this report.') + '</p></div>';
+    (ctx.team ? 'Names and contact details are for the team; a client’s link shows them only when “Show who sent each form” is on in this widget’s Share, or “Let the client click into form submissions” in the client report.' : det ? 'Contact details are shared on this report by EDGE Marketing.' : 'Names and contact details aren’t shown on this report.') + '</p></div>';
+  fxShareBox(h.querySelector('.rp-ft'), ctx, w);
 }};
 W.forms_catalog = {g: 'conv', t: 'Forms on this site', d: 'Every form on the website and in Easyleads that has had a submission: the platform it runs on (WordPress, Concrete or Easyleads), how many pages it sits on and which, and how many submissions it got this period and all time.', size: 'xl', needs: ['people'],
   render(h, ctx, w, D){
@@ -6679,6 +6683,7 @@ async function shareWidget(c, it, period){
       body.innerHTML = '<div class="rp-share">' + (note ? '<p class="aiv-status" style="margin:0 0 10px">' + esc(note) + '</p>' : '') +
         '<h4 style="margin:0 0 4px;font-size:13.5px">Client link (public)</h4>' +
         '<p class="aiv-cap" style="margin:0 0 8px">Anyone with this link sees <b>' + esc(title) + '</b> on its own, in the client-report look, for <b>' + esc(PR.label || period) + '</b> (' + esc(PR.text) + ' today). ' + (ownPeriod(it) ? 'It always shows ' + esc((PR.label || '').toLowerCase()) + ', so it moves on by itself' + (period === 'lastMonth' ? ': next month it shows ' + esc(prettyMonth(1)) + ' without a new link' : '') + '. ' : 'To keep it on a fixed period that moves on by itself (like “Always last month”), pick it in this widget’s Period menu while editing, then share again. ') + 'Numbers stay up to date.</p>' +
+        (FX_TYPES.test(it.type) ? '<label class="rp-fx-share" style="margin:0 0 10px"><input type="checkbox" data-fxc' + (fxSharedCs([it]) ? ' checked' : '') + '><span><b>Show who sent each form on this link</b>: names, emails, phones and everything they wrote. Off by default; anyone with the link can see them. Hidden submissions stay hidden.</span></label>' : '') +
         '<input readonly data-f="l" value="' + esc(url) + '">' +
         '<label class="aiv-cap"><b>Embed code</b></label><textarea readonly rows="2" data-f="e">' + esc(embed) + '</textarea>' +
         '<div class="aiv-actions"><button class="aiv-btn" type="button" data-copy="l">Copy link</button><button class="aiv-btn" type="button" data-copy="e">Copy embed code</button>' +
@@ -6691,6 +6696,25 @@ async function shareWidget(c, it, period){
       copyBtns(body, {l: url, e: embed, t: team});
       body.querySelectorAll('input[readonly]').forEach(i => i.addEventListener('focus', () => i.select()));
       body.querySelector('[data-new]').addEventListener('click', () => regenWidget(id));
+      const fxc = body.querySelector('[data-fxc]');
+      if (fxc) fxc.addEventListener('change', async () => {
+        const on = fxc.checked, ctx = ctxFor(c);
+        if (on && !confirm('Let anyone with this link see who sent each form (names, emails, phones, everything they wrote)?')){ fxc.checked = false; return; }
+        if (!ctx.formsShare){ fxc.checked = !on; alert('The tracker isn’t connected for this client.'); return; }
+        fxc.disabled = true;
+        const old = fxSharedCs([it]);
+        const cs = on ? (old || Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => ('0' + b.toString(16)).slice(-2)).join('')) : '';
+        try{
+          if (on) await ctx.formsShare(cs, true); else if (old) await ctx.formsShare(old, false);
+          it.cfg = it.cfg || {};
+          if (on){ it.cfg.contacts = true; it.cfg.cs = cs; } else { it.cfg.contacts = false; delete it.cfg.cs; }
+          const R = reportsOf(c);
+          persist(c, (R.team.items || []).indexOf(it) > -1 ? 'team' : 'client');
+          body.innerHTML = '<div class="rp-share"><span><span class="aiv-spin"></span>Updating the link…</span></div>';
+          await publishWidget(c, it, period, id);
+          show(id, on ? 'Done: the link now shows who sent each form and everything they wrote. Same link as before.' : 'Done: the link no longer shows names or contact details.');
+        }catch(err){ fxc.checked = !on; fxc.disabled = false; alert('Couldn’t change this: ' + (err && err.message || err)); }
+      });
     };
     /* A new link: publish under a fresh id first, then switch the old one off (deleted, or a "revoked" marker). */
     const regenWidget = async oldId => {
