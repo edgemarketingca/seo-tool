@@ -751,9 +751,14 @@ const Lib = {
     const title = (it.cfg && it.cfg.title) || def.t || 'Widget';
     const name = v => f.fam ? (W[(f.fam.find(m => m[1] === v) || [])[0]] || {}).t || VIZ_NAME[v] : VIZ_NAME[v];
     const sizes = [['s', 'Quarter', 3], ['m', 'Third', 4], ['l', 'Half', 6], ['xl', 'Full', 12]];
+    const dated = !def.sec && !def.form && (def.needs || []).length > 0 && A.PERIODS && A.rangeOf;
+    const ownP = it.cfg && A.validPeriod && A.validPeriod(it.cfg.period) ? String(it.cfg.period) : '';
     box.innerHTML = '<div class="aab-sh2">' + (s ? srcLogo(s, 22) : '<span class="aab-vz">' + (VIZ[f.now] || VIZ.stat) + '</span>') + '<div><b>' + esc(title) + '</b><small>' + esc(s ? s.l : it.type === 'aa' ? 'Imported from AgencyAnalytics' : 'Text and media') + '</small></div></div>' +
       '<div class="aab-pp-l">Format</div><div class="aab-fmt">' + VIZ_ALL.map(v => { const ok = f.list.indexOf(v) > -1; return '<button type="button" data-v="' + v + '" class="' + (v === f.now ? 'on' : '') + '"' + (ok ? '' : ' disabled') + ' title="' + esc(ok ? name(v) : VIZ_NAME[v] + ' doesn’t fit this widget’s data') + '">' + VIZ[v] + '<small>' + VIZ_NAME[v] + '</small></button>'; }).join('') + '</div>' +
       (f.list.length < 2 ? '<p class="aab-lnote">This widget comes in one format.</p>' : '') +
+      (dated ? '<div class="aab-pp-l">Period</div><div class="aab-lk sz aab-per">' + [['', 'Follow report'], ['lastMonth', 'Last month'], ['thisMonth', 'This month'], ['30', '30 days']].map(z => '<button type="button" data-per="' + z[0] + '"' + (ownP === z[0] ? ' class="on"' : '') + '>' + z[1] + '</button>').join('') + '</div>' +
+        '<select class="aab-persel" data-persel aria-label="Other periods"><option value="">More periods…</option>' + A.PERIODS.map(x => '<option value="' + x[0] + '"' + (ownP === x[0] ? ' selected' : '') + '>Always ' + esc(x[1].toLowerCase()) + '</option>').join('') + '</select>' +
+        '<p class="aab-lnote">' + (ownP ? 'This widget always shows <b>' + esc(A.rangeOf(ownP).label.toLowerCase()) + '</b> (' + esc(A.rangeOf(ownP).text) + '), whatever the report is on. Its Share link moves on by itself' + (ownP === 'lastMonth' ? ': next month it shows the month just ended, with the same link.' : '.') : 'Uses the report’s dates. Pick <b>Last month</b> to keep it on the month just ended: a copied Share link then moves on by itself each month.') + '</p>' : '') +
       ((def.needs || []).length && window.EDGE_wfilter ? '<div class="aab-pp-l">Filter <span class="aab-fltn" data-fltn></span></div><div class="aab-flt" data-flt><div class="aab-lnote"><span class="aiv-spin"></span> Reading what this widget can be filtered by…</div></div>' : '') +
       '<div class="aab-pp-l">Width</div><div class="aab-lk sz">' + sizes.map(z => '<button type="button" data-z="' + z[2] + '"' + (it.cols === z[2] ? ' class="on"' : '') + '>' + z[1] + '</button>').join('') + '</div>' +
       '<div class="aab-pp-l">Height</div><div class="aab-lk sz"><button type="button" data-fit>Fit to content</button>' + (it.type === 'cover' || it.type === 'kw_public' ? '<button type="button" data-fullp>Full page</button>' : '') + '</div>' +
@@ -761,6 +766,9 @@ const Lib = {
       '<div class="aab-lacts"><button type="button" class="aab-b" data-ren>Rename' + (def.form ? ' / edit' : '') + '</button><button type="button" class="aab-b" data-dup>' + I.copy + 'Duplicate</button><button type="button" class="aab-b bad" data-del>Remove</button></div>';
     if (box.querySelector('[data-flt]')) this.paintFilter(box.querySelector('[data-flt]'), it, def);
     box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { if (!b.disabled && setFormat(it, b.dataset.v)){ FX().toast('Now showing as ' + VIZ_NAME[b.dataset.v].toLowerCase(), 'ok'); setTimeout(() => { this.mount(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60); } }));
+    const setPer = v => { if ((v || '') === ownP) return; remember(); it.cfg = Object.assign({}, it.cfg); if (v && A.validPeriod(v)) it.cfg.period = v; else delete it.cfg.period; saved(); redrawBoard(); FX().toast(v ? 'This widget now always shows ' + A.rangeOf(v).label.toLowerCase() : 'This widget follows the report’s dates again', 'ok'); setTimeout(() => this.mount(), 60); };
+    box.querySelectorAll('[data-per]').forEach(b => b.addEventListener('click', () => setPer(b.dataset.per)));
+    const ps = box.querySelector('[data-persel]'); if (ps) ps.addEventListener('change', () => { if (ps.value) setPer(ps.value); });
     box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.z; if (it.cols === n) return; remember(); it.cols = n; it.size = sizes.find(z => z[2] === n)[0]; it.x = Math.min(it.x || 0, 12 - n); saved(); redrawBoard(); this.mount(); }));
     const el = () => ED.v.querySelector('.rp-w[data-id="' + it.id + '"]');
     box.querySelector('[data-fit]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-rz="s"]'); if (b) b.dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); });
@@ -794,6 +802,7 @@ if (!document.getElementById('aabLibCss')){
 .aab-lk button{flex:1;border:0;background:none;border-radius:7px;padding:6px 4px;font:600 11.5px inherit;font-family:inherit;color:var(--ink2);cursor:pointer;transition:background .15s,color .15s,box-shadow .15s;white-space:nowrap}
 .aab-lk button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .aab-lk.sz{margin-top:6px}
+.aab-persel{width:100%;margin-top:6px;height:32px;border:1px solid var(--ln);border-radius:8px;padding:0 8px;font:500 12px inherit;font-family:inherit;color:var(--ink2);background:#fff;cursor:pointer}
 .aab-lsrc{display:flex;gap:6px;overflow-x:auto;margin:10px -12px 2px;padding:0 12px 6px;scrollbar-width:none}
 .aab-lsrc::-webkit-scrollbar{display:none}
 .aab-lsrc button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);background:#fff;border-radius:999px;padding:5px 10px;font:500 11.5px inherit;font-family:inherit;color:var(--ink2);cursor:pointer;transition:border-color .15s,background .15s}
