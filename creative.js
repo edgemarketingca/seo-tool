@@ -57,6 +57,7 @@ const OBJECTIVES = ['Traffic → Website', 'Leads → Form', 'Awareness → Reac
 const POST_NETS = ['facebook', 'instagram', 'youtube', 'linkedin', 'x'];
 const AD_NETS = ['meta', 'youtube', 'linkedin', 'x'];
 const V = () => window.CRV;
+const RMO = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /* ---------- plans and images (team-wide, live) ---------- */
 const Store = {
@@ -224,11 +225,12 @@ const Link = {
 function card(doc){
   const c = clientById(doc.clientId), ls = linkState(doc), n = (doc.items || []).length, K = KIND[doc.kind] || KIND.social_ad;
   const changed = ls.k === 'live' && doc.share.publishedSig !== sigOf(doc);
-  return '<div class="crl-card" data-cropen="' + esc(doc.id) + '" tabindex="0">' +
+  return '<div class="crl-card ' + ls.k + '" data-cropen="' + esc(doc.id) + '" tabindex="0" title="' + esc(doc.title || 'Untitled') + '">' +
     '<span class="crl-lg">' + (c && c.logoUrl ? '<img alt="" src="' + esc(c.logoUrl) + '" referrerpolicy="no-referrer">' : esc(String(doc.clientName || '?').charAt(0))) + '</span>' +
     '<div class="crl-t"><small>' + esc(doc.clientName || 'No client') + '</small><b>' + esc(doc.title || 'Untitled') + '</b><span>' + n + ' ' + esc(n === 1 ? K.item.toLowerCase() : K.items.toLowerCase()) + ' · updated ' + esc(fmtDay(doc.updatedAt || doc.createdAt || Date.now())) + (doc.updatedBy ? ' by ' + esc(doc.updatedBy) : '') + '</span></div>' +
-    '<span class="crl-st ' + ls.k + (changed ? ' stale' : '') + '">' + esc(changed ? 'Client sees an older version' : ls.l) + '</span>' +
-    (ls.k === 'live' ? '<button type="button" class="crl-b" data-crcopy="' + esc(doc.id) + '" title="Copy the client link">Copy link</button>' : '') + '</div>';
+    '<span class="crl-go" aria-hidden="true">→</span>' +
+    '<div class="crl-foot"><span class="crl-st ' + ls.k + (changed ? ' stale' : '') + '">' + esc(changed ? 'Client sees an older version' : ls.l) + '</span>' +
+    (ls.k === 'live' ? '<button type="button" class="crl-b" data-crcopy="' + esc(doc.id) + '" title="Copy the client link">Copy link</button>' : '') + '</div></div>';
 }
 function paintLists(root){
   (root || document).querySelectorAll('[data-crlist]').forEach(h => {
@@ -367,15 +369,15 @@ const Studio = {
     try{ await Store.save(c); this.saveState('Saved'); }catch(e){ this.dirty = true; this.saveState('Not saved: ' + e.message, true); }
     this.paintBar();
   },
-  saveState(t, bad){ const s = this.el && this.el.querySelector('[data-save]'); if (s){ s.textContent = t; s.classList.toggle('bad', !!bad); } },
+  saveState(t, bad){ const s = this.el && this.el.querySelector('[data-save]'); if (s){ s.innerHTML = '<i></i>' + esc(t); s.classList.toggle('bad', !!bad); s.classList.toggle('busy', /…$/.test(t)); } },
   paint(){
     if (!this.doc || !this.el) return;
     const d = this.doc, K = this.K();
     const tabs = [['brief', 'Brief'], ['items', K.items + ' (' + (d.items || []).length + ')']].concat(d.kind === 'post' ? [] : [['targeting', d.kind === 'google' ? 'Campaigns & budget' : 'Targeting & budget']]).concat([['plan', d.kind === 'post' ? 'Schedule & needs' : 'Timeline & needs'], ['link', 'Client link']]);
-    this.el.innerHTML = '<div class="crs-bar"><button type="button" class="crs-b" data-crclose>← Back</button><div class="crs-ttl" data-ttl></div><span class="crs-save" data-save>' + (this.dirty ? 'Saving…' : 'Saved') + '</span><span class="crs-sp"></span>' +
+    this.el.innerHTML = '<div class="crs-bar"><button type="button" class="crs-b" data-crclose>← Back</button><div class="crs-ttl" data-ttl></div><span class="crs-save' + (this.dirty ? ' busy' : '') + '" data-save><i></i>' + (this.dirty ? 'Saving…' : 'Saved') + '</span><span class="crs-sp"></span>' +
       '<button type="button" class="crs-b" data-crask>' + spark + 'Ask Claude</button><button type="button" class="crs-b" data-crpreview>See what the client sees</button><button type="button" class="crs-b go" data-crtab="link">Share with client</button></div>' +
       '<div class="crs-tabs">' + tabs.map(t => '<button type="button" data-crtab="' + t[0] + '" class="' + (t[0] === this.tab ? 'on' : '') + '">' + esc(t[1]) + '</button>').join('') + '</div>' +
-      '<div class="crs-body" data-body>' + this['tab_' + this.tab]() + '</div>';
+      '<div class="crs-body crs-fade" data-body>' + this['tab_' + this.tab]() + '</div>';
     this.paintBar(); this.afterPaint();
   },
   paintBar(){
@@ -563,14 +565,23 @@ const Studio = {
       if (b.dataset.cravatar !== undefined){ const f = await pickFile(); return this.setAvatar(f); }
       if (b.dataset.avrm !== undefined){ d.brand.avatar = ''; this.touch(); return this.paint(); }
       if (b.dataset.imgadd){ const f = await pickFile(); return this.addImage(Number(b.dataset.imgadd), f, false); }
-      if (b.dataset.imgrm){ const [i, k] = b.dataset.imgrm.split('|').map(Number); d.items[i].images.splice(k, 1); this.touch(); return this.redrawItem(i); }
+      if (b.dataset.imgrm){ const [i, k] = b.dataset.imgrm.split('|').map(Number); const th = b.closest('.crs-th'); const go = () => { d.items[i].images.splice(k, 1); this.touch(); this.redrawItem(i); toast('Image removed', 'del'); };
+        if (th && !RMO()){ th.classList.add('crs-pop'); setTimeout(go, 220); } else go(); return; }
       if (b.dataset.imgmv){ const [i, k, dir] = b.dataset.imgmv.split('|').map(Number); const a = d.items[i].images, j = k + dir; if (j < 0 || j >= a.length) return; [a[k], a[j]] = [a[j], a[k]]; this.touch(); return this.redrawItem(i); }
-      if (b.dataset.additem !== undefined){ const last = d.items[d.items.length - 1]; d.items.push(blankItem(d.kind, last ? (d.kind === 'post' ? last.networks : last.network) : null)); this.touch(); this.paint(); setTimeout(() => { const n = el.querySelector('[data-item="' + (d.items.length - 1) + '"]'); if (n) n.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 30); return; }
-      if (b.dataset.dup){ const i = Number(b.dataset.dup), c = JSON.parse(JSON.stringify(d.items[i])); c.id = 'a' + newId(); c.name = (c.name || '') + ' (copy)'; d.items.splice(i + 1, 0, c); this.touch(); return this.paint(); }
-      if (b.dataset.del){ const i = Number(b.dataset.del); if (!confirmBox(b, 'Delete ' + (d.items[i].name || 'this one') + '?')) return; d.items.splice(i, 1); if (!d.items.length) d.items.push(blankItem(d.kind)); this.touch(); return this.paint(); }
-      if (b.dataset.mv){ const [i, dir] = b.dataset.mv.split('|').map(Number), j = i + dir; if (j < 0 || j >= d.items.length) return; [d.items[i], d.items[j]] = [d.items[j], d.items[i]]; this.touch(); return this.paint(); }
+      if (b.dataset.additem !== undefined){ const last = d.items[d.items.length - 1]; d.items.push(blankItem(d.kind, last ? (d.kind === 'post' ? last.networks : last.network) : null)); this.touch(); this.paint(); setTimeout(() => { const n = el.querySelector('[data-item="' + (d.items.length - 1) + '"]'); if (n){ n.classList.add('crs-new'); n.scrollIntoView({behavior: RMO() ? 'auto' : 'smooth', block: 'start'}); const f = n.querySelector('[data-f]'); if (f) setTimeout(() => f.focus({preventScroll: true}), 400); } }, 30); return; }
+      if (b.dataset.dup){ const i = Number(b.dataset.dup), c = JSON.parse(JSON.stringify(d.items[i])); c.id = 'a' + newId(); c.name = (c.name || '') + ' (copy)'; d.items.splice(i + 1, 0, c); this.touch(); this.paint(); const n = el.querySelector('[data-item="' + (i + 1) + '"]'); if (n) n.classList.add('crs-new'); toast('Duplicated', 'ok'); return; }
+      if (b.dataset.del){
+        const i = Number(b.dataset.del), nm = d.items[i].name || (this.K().item + ' ' + (i + 1));
+        if (!(await confirmBox(b, '“' + nm + '” and its copy and images will be removed from this plan.', {title: 'Delete ' + nm + '?'}))) return;
+        const card = el.querySelector('[data-item="' + i + '"]');
+        const go = () => { d.items.splice(i, 1); if (!d.items.length) d.items.push(blankItem(d.kind)); this.touch(); this.paint(); toast(nm + ' deleted', 'del'); };
+        if (card && !RMO()){ card.style.height = card.offsetHeight + 'px'; card.classList.add('crs-out'); requestAnimationFrame(() => { card.style.height = '0px'; }); setTimeout(go, 380); } else go();
+        return;
+      }
+      if (b.dataset.mv){ const [i, dir] = b.dataset.mv.split('|').map(Number), j = i + dir; if (j < 0 || j >= d.items.length) return; [d.items[i], d.items[j]] = [d.items[j], d.items[i]]; this.touch(); this.paint(); const n = el.querySelector('[data-item="' + j + '"]'); if (n){ n.classList.add(dir < 0 ? 'crs-up' : 'crs-down'); n.scrollIntoView({behavior: RMO() ? 'auto' : 'smooth', block: 'nearest'}); } return; }
       if (b.dataset.addrow){ const p = b.dataset.addrow, a = get(d, p) || []; a.push(p === 'targeting.sets' ? {name: '', pct: 0, desc: '', money: []} : p === 'targeting.boxes' ? {l: '', t: ''} : p === 'timeline' ? {when: '', what: ''} : {t: '', d: ''}); set(d, p, a); this.touch(); return this.paint(); }
-      if (b.dataset.rm){ const [p, i] = b.dataset.rm.split('|'); const a = get(d, p) || []; a.splice(Number(i), 1); this.touch(); return this.paint(); }
+      if (b.dataset.rm){ const [p, i] = b.dataset.rm.split('|'); const row = b.closest('.crs-row'); const go = () => { const a = get(d, p) || []; a.splice(Number(i), 1); this.touch(); this.paint(); };
+        if (row && !RMO()){ row.style.height = row.offsetHeight + 'px'; row.classList.add('crs-out'); requestAnimationFrame(() => { row.style.height = '0px'; }); setTimeout(go, 320); } else go(); return; }
       if (b.dataset.lk) return this.linkAction(b.dataset.lk, b);
     });
     /* drop and paste images onto a preview (or the profile picture) */
@@ -612,16 +623,30 @@ const Studio = {
       else if (k === 'extend'){ await Link.expire(d, Date.now() + 30 * 864e5); toast('Link open for 30 more days', 'ok'); }
       else if (k === 'setexp'){ const v = this.el.querySelector('[data-expdate]').value; if (!v){ toast('Pick a date', 'del'); b.disabled = false; return; } await Link.expire(d, new Date(v + 'T23:59:59').getTime()); toast('Expiry set to ' + fmtDay(new Date(v + 'T12:00:00').getTime()), 'ok'); }
       else if (k === 'noexp'){ await Link.expire(d, 0); toast('The link no longer expires', 'ok'); }
-      else if (k === 'regen'){ if (!confirmBox(b, 'Make a new link? The current link stops working straight away.')){ b.disabled = false; return; } const url = await Link.regenerate(d); copy(url); toast('New link made and copied; the old one is off', 'ok'); }
-      else if (k === 'revoke'){ if (!confirmBox(b, 'Turn the link off? The client won’t be able to open it until it’s turned back on.')){ b.disabled = false; return; } await Link.revoke(d); toast('Link turned off', 'del'); }
+      else if (k === 'regen'){ if (!(await confirmBox(b, 'The current link stops working straight away. The new one is copied for you.', {title: 'Make a new link?', yes: 'Make a new link', safe: true}))){ b.disabled = false; return; } const url = await Link.regenerate(d); copy(url); toast('New link made and copied; the old one is off', 'ok'); }
+      else if (k === 'revoke'){ if (!(await confirmBox(b, 'The client won’t be able to open it until it’s turned back on.', {title: 'Turn the link off?', yes: 'Turn it off'}))){ b.disabled = false; return; } await Link.revoke(d); toast('Link turned off', 'del'); }
       else if (k === 'admins'){ const v = csv(this.el.querySelector('[data-admins]').value).map(x => x.toLowerCase()).filter(x => /@/.test(x)); if (v.length && v.indexOf(meEmail().toLowerCase()) < 0) v.push(meEmail().toLowerCase()); setAdmins(v); toast(v.length ? 'Link admins saved' : 'Everyone can manage links again', 'ok'); }
-      else if (k === 'delete'){ if (!confirmBox(b, 'Delete “' + (d.title || 'this plan') + '”? Its client link stops working. This can’t be undone.')){ b.disabled = false; return; } if (d.share && d.share.token && !d.share.revoked) await Link.off(d, d.share.token, 'deleted'); const id = d.id; this.dirty = false; this.close(); await Store.remove(id); toast('Plan deleted', 'del'); return; }
+      else if (k === 'delete'){ if (!(await confirmBox(b, 'Its client link stops working. This can’t be undone.', {title: 'Delete “' + (d.title || 'this plan') + '”?', yes: 'Delete plan'}))){ b.disabled = false; return; } if (d.share && d.share.token && !d.share.revoked) await Link.off(d, d.share.token, 'deleted'); const id = d.id; this.dirty = false; this.close(); await Store.remove(id); toast('Plan deleted', 'del'); return; }
     }catch(e){ toast(e.message || String(e), 'del'); }
     this.doc = Store.docs[d.id] ? JSON.parse(JSON.stringify(Store.docs[d.id])) : d;
     this.paint();
   }
 };
-const confirmBox = (b, msg) => { try{ return window.confirm(msg); }catch(e){ return true; } };
+/* The tool's own "are you sure?" (the browser's confirm box can be blocked or skipped by the browser or an
+   extension, and then nothing happened when people clicked Delete). Resolves true or false. */
+function confirmBox(b, msg, o){
+  o = o || {};
+  return new Promise(res => {
+    const m = modal('<div class="crc-ic ' + (o.safe ? 'safe' : '') + '" aria-hidden="true">' + (o.safe ? '↻' : '!') + '</div><h2>' + esc(o.title || 'Are you sure?') + '</h2><p class="crm-s">' + esc(msg) + '</p>' +
+      '<div class="crm-f"><button type="button" class="crm-btn" data-no>Cancel</button><button type="button" class="crm-btn ' + (o.safe ? 'go' : 'danger') + '" data-yes>' + esc(o.yes || 'Delete') + '</button></div>', 'confirm');
+    let done = false;
+    const end = v => { if (done) return; done = true; m.close(); res(v); };
+    m.el.querySelector('[data-yes]').addEventListener('click', () => end(true));
+    m.el.querySelector('[data-no]').addEventListener('click', () => end(false));
+    new MutationObserver((r, ob) => { if (!document.body.contains(m.el)){ ob.disconnect(); end(false); } }).observe(document.body, {childList: true});
+    setTimeout(() => m.el.querySelector('[data-yes]').focus(), 30);
+  });
+}
 const copy = t => { try{ navigator.clipboard.writeText(t); }catch(e){} };
 
 /* "See what the client sees": the same page, inside the tool. */
@@ -685,19 +710,39 @@ window.EDGE_creative = {
 
 /* ---------- styles ---------- */
 const css = `
-.crl{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;margin:12px 0 4px}
-.crl-card{display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:8px;align-items:center;padding:12px 14px;background:#fff;border:1px solid #E6E9EC;border-radius:14px;cursor:pointer;transition:box-shadow .15s,transform .15s}
-.crl-card:hover,.crl-card:focus{box-shadow:0 14px 30px -22px rgba(0,0,0,.45);transform:translateY(-1px);outline:none}
-.crl-lg{grid-row:span 2;width:40px;height:40px;border-radius:12px;background:#F2F4F6;display:grid;place-items:center;font:700 16px var(--ui,Inter,sans-serif);color:#6b7680;overflow:hidden}.crl-lg img{width:100%;height:100%;object-fit:contain}
-.crl-t small{display:block;font:600 11.5px var(--ui,Inter,sans-serif);color:#8a949c;text-transform:uppercase;letter-spacing:.06em}.crl-t b{display:block;font:700 14.5px var(--ui,Inter,sans-serif);color:#1E2A32;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crl-t span{display:block;font:500 12px var(--ui,Inter,sans-serif);color:#8a949c}
-.crl-st{justify-self:start;display:inline-flex;align-items:center;gap:6px;font:600 11.5px var(--ui,Inter,sans-serif);border-radius:999px;padding:3px 9px;background:#F2F4F6;color:#5b6873;white-space:nowrap}
-.crl-st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.8}
-.crl-st.live{background:#E7F6EE;color:#1a7f4b}.crl-st.expired{background:#FDEDE6;color:#b5480f}.crl-st.off{background:#F1F1F3;color:#777}.crl-st.stale{background:#FFF4E5;color:#a8620b}
-.crl-b{grid-column:2;justify-self:end;margin-top:-30px;border:1px solid #E1E5E8;background:#fff;border-radius:8px;padding:4px 10px;font:600 12px var(--ui,Inter,sans-serif);color:#1E2A32;cursor:pointer}
+.crl{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin:14px 0 4px}
+.crl-card{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:12px;row-gap:10px;align-items:center;padding:14px 16px;background:#fff;border:1px solid #E6E9EC;border-radius:16px;cursor:pointer;overflow:hidden;
+  transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s,border-color .3s;animation:crlIn .45s cubic-bezier(.2,.8,.2,1) both}
+.crl-card:nth-child(2){animation-delay:.04s}.crl-card:nth-child(3){animation-delay:.08s}.crl-card:nth-child(4){animation-delay:.12s}.crl-card:nth-child(n+5){animation-delay:.16s}
+@keyframes crlIn{from{opacity:0;transform:translateY(10px)}}
+.crl-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#d5dce2;transition:background .3s,width .3s}
+.crl-card.live::before{background:#2fb47a}.crl-card.expired::before{background:#e07b39}.crl-card.off::before{background:#b7bec4}
+.crl-card:hover,.crl-card:focus-visible{transform:translateY(-3px);box-shadow:0 22px 40px -28px rgba(0,40,46,.55);border-color:#d7dde2;outline:none}
+.crl-card:hover::before{width:6px}
+.crl-card:active{transform:translateY(-1px) scale(.99)}
+.crl-lg{grid-row:span 2;align-self:start;width:44px;height:44px;border-radius:13px;background:#F2F4F6;display:grid;place-items:center;font:700 17px var(--ui,Inter,sans-serif);color:#6b7680;overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.crl-card:hover .crl-lg{transform:rotate(-4deg) scale(1.05)}
+.crl-lg img{width:100%;height:100%;object-fit:contain}
+.crl-t{min-width:0}
+.crl-t small{display:block;font:700 11px var(--ui,Inter,sans-serif);color:#8a949c;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crl-t b{display:block;font:700 15px/1.3 var(--ui,Inter,sans-serif);color:#1E2A32;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin:2px 0}
+.crl-t span{display:block;font:500 12px var(--ui,Inter,sans-serif);color:#8a949c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crl-go{align-self:start;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#F2F4F6;color:#5b6873;font:700 15px var(--ui,Inter,sans-serif);transition:transform .3s cubic-bezier(.2,.8,.2,1),background .3s,color .3s}
+.crl-card:hover .crl-go{transform:translateX(3px);background:#E87722;color:#fff}
+.crl-foot{grid-column:2 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.crl-st{display:inline-flex;align-items:center;gap:6px;font:600 11.5px var(--ui,Inter,sans-serif);border-radius:999px;padding:3px 10px;background:#F2F4F6;color:#5b6873;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.crl-st::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.85}
+.crl-st.live{background:#E7F6EE;color:#1a7f4b}.crl-st.live::before{animation:crlPulse 2s infinite}.crl-st.expired{background:#FDEDE6;color:#b5480f}.crl-st.off{background:#F1F1F3;color:#777}.crl-st.stale{background:#FFF4E5;color:#a8620b}
+@keyframes crlPulse{50%{opacity:.3}}
+.crl-b{flex:none;border:1px solid #E1E5E8;background:#fff;border-radius:9px;padding:5px 11px;font:600 12px var(--ui,Inter,sans-serif);color:#1E2A32;cursor:pointer;transition:all .2s}
+.crl-b:hover{border-color:#E87722;color:#c9600f;transform:translateY(-1px)}
 .crm-back{position:fixed;inset:0;z-index:9800;background:rgba(15,25,32,.42);backdrop-filter:blur(3px);display:grid;place-items:center;padding:20px;animation:crIn .16s ease}
 @keyframes crIn{from{opacity:0}}
 .crm{width:min(520px,100%);max-height:calc(100vh - 40px);overflow:auto;background:#fff;border-radius:20px;padding:24px 26px;box-shadow:0 40px 90px -30px rgba(0,0,0,.5);font:14px/1.5 var(--ui,Inter,sans-serif);color:#1E2A32}
-.crm.wide{width:min(640px,100%)}.crm.full{width:min(1240px,100%);height:calc(100vh - 40px);padding:0;display:flex;flex-direction:column;overflow:hidden}
+.crm.wide{width:min(640px,100%)}.crm.confirm{width:min(420px,100%);text-align:center;padding:28px 26px 22px}.crm.confirm .crm-f{justify-content:center}
+.crc-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;font:800 24px var(--display,Inter,sans-serif);color:#c0392b;background:#fdecea;animation:crcPop .4s cubic-bezier(.2,.8,.2,1.4)}.crc-ic.safe{color:#c9600f;background:#fff1e6}
+@keyframes crcPop{from{transform:scale(.4);opacity:0}}
+.crm{animation:crmIn .3s cubic-bezier(.2,.8,.2,1)}@keyframes crmIn{from{opacity:0;transform:translateY(14px) scale(.97)}}.crm.full{width:min(1240px,100%);height:calc(100vh - 40px);padding:0;display:flex;flex-direction:column;overflow:hidden}
 .crm h2{margin:0 0 6px;font:700 20px var(--display,Inter,sans-serif)}.crm-s{margin:0 0 14px;color:#5b6873}
 .crm-l{display:block;font:600 12.5px var(--ui,Inter,sans-serif);color:#3b4650;margin:12px 0 5px}.crm-l small{font-weight:500;color:#8a949c}
 .crm-in{width:100%;box-sizing:border-box;border:1px solid #DCE1E5;border-radius:10px;padding:9px 11px;font:14px var(--ui,Inter,sans-serif);background:#FAFBFB}
@@ -706,19 +751,23 @@ const css = `
 .crm-ck{display:flex;gap:8px;align-items:center;margin:12px 0 0;color:#3b4650}
 .crm-f{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}
 .crm-btn,.crs-b{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border:1px solid #DCE1E5;border-radius:10px;background:#fff;font:600 13.5px var(--ui,Inter,sans-serif);color:#1E2A32;cursor:pointer;text-decoration:none;white-space:nowrap}
-.crm-btn:hover,.crs-b:hover{border-color:#b9c2c9}.crm-btn.go,.crs-b.go{background:#E87722;border-color:#E87722;color:#fff}.crs-b.del{color:#c0392b}.crs-b:disabled,.crm-btn:disabled{opacity:.45;cursor:not-allowed}
+.crm-btn:hover,.crs-b:hover{border-color:#b9c2c9;transform:translateY(-1px);box-shadow:0 8px 18px -12px rgba(0,0,0,.35)}.crm-btn:active,.crs-b:active,.crs-ib:active{transform:scale(.96)}
+.crm-btn,.crs-b,.crs-ib{transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .2s,border-color .2s,background .2s,color .2s}
+.crm-btn.danger{background:#c0392b;border-color:#c0392b;color:#fff}.crm-btn.danger:hover{background:#a93226}
+.crm-btn.go:hover,.crs-b.go:hover{background:#d96a15;border-color:#d96a15;box-shadow:0 10px 22px -12px rgba(232,119,34,.9)}.crm-btn.go,.crs-b.go{background:#E87722;border-color:#E87722;color:#fff}.crs-b.del{color:#c0392b}.crs-b:disabled,.crm-btn:disabled{opacity:.45;cursor:not-allowed}
 body.crs-open{overflow:hidden}
 .crs{position:fixed;inset:0;z-index:9500;background:#F3F5F7;overflow:auto;font:14px/1.5 var(--ui,Inter,sans-serif);color:#1E2A32}.crs[hidden]{display:none}
 .crs-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 20px;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid #E6E9EC;flex-wrap:wrap}
 .crs-ttl small{display:block;font:600 11.5px var(--ui,Inter,sans-serif);color:#8a949c;text-transform:uppercase;letter-spacing:.06em}.crs-ttl b{font:700 16px var(--display,Inter,sans-serif);margin-right:10px}
-.crs-save{font:600 12px var(--ui,Inter,sans-serif);color:#1a7f4b}.crs-save.bad{color:#c0392b}
+.crs-save{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--ui,Inter,sans-serif);color:#1a7f4b;background:#E7F6EE;border-radius:999px;padding:4px 10px;transition:background .3s,color .3s}.crs-save i{width:7px;height:7px;border-radius:50%;background:currentColor}.crs-save.busy{color:#a8620b;background:#FFF4E5}.crs-save.busy i{animation:crlPulse .8s infinite}.crs-save.bad{color:#c0392b;background:#fdecea}
 .crs-sp{flex:1}
 .crs-tabs{display:flex;gap:4px;padding:10px 20px 0;max-width:1320px;margin:0 auto;overflow-x:auto}
 .crs-tabs button{flex:none;border:0;background:none;padding:9px 14px;border-radius:10px 10px 0 0;font:600 13.5px var(--ui,Inter,sans-serif);color:#5b6873;cursor:pointer;border-bottom:2px solid transparent}
-.crs-tabs button.on{color:#1E2A32;border-bottom-color:#E87722;background:#fff}
+.crs-tabs button{transition:color .2s,background .2s,border-color .25s}.crs-tabs button:hover{color:#1E2A32;background:rgba(255,255,255,.6)}.crs-tabs button.on{color:#1E2A32;border-bottom-color:#E87722;background:#fff}
+.crs-fade{animation:crsFade .35s cubic-bezier(.2,.8,.2,1)}@keyframes crsFade{from{opacity:0;transform:translateY(8px)}}
 .crs-body{max-width:1320px;margin:0 auto;padding:18px 20px 80px}
 .crs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
-.crs-card{background:#fff;border:1px solid #E6E9EC;border-radius:18px;padding:18px 20px}.crs-card.wide{grid-column:1/-1}.crs-card h3{margin:0 0 12px;font:700 15px var(--display,Inter,sans-serif)}.crs-card h3 small{font-weight:500;color:#8a949c}
+.crs-card{background:#fff;border:1px solid #E6E9EC;border-radius:18px;padding:18px 20px;transition:box-shadow .3s,border-color .3s}.crs-card:focus-within{border-color:#f2c39d;box-shadow:0 18px 40px -32px rgba(232,119,34,.6)}.crs-card.wide{grid-column:1/-1}.crs-card h3{margin:0 0 12px;font:700 15px var(--display,Inter,sans-serif)}.crs-card h3 small{font-weight:500;color:#8a949c}
 .crs-card.danger{border-color:#f3d4cf}
 .crs-flds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
 .crs-fld{display:flex;flex-direction:column;gap:5px}.crs-fld.wide{grid-column:1/-1}.crs-fld.inline{flex-direction:row;align-items:center;gap:8px}
@@ -726,16 +775,23 @@ body.crs-open{overflow:hidden}
 .crs-in{width:100%;box-sizing:border-box;border:1px solid #DCE1E5;border-radius:10px;padding:9px 11px;font:14px/1.45 var(--ui,Inter,sans-serif);background:#FAFBFB;color:#1E2A32;resize:vertical}
 .crs-in:focus{outline:none;border-color:#E87722;background:#fff;box-shadow:0 0 0 4px rgba(232,119,34,.12)}
 .crs-cnt{display:flex;flex-wrap:wrap;gap:4px}.crs-cnt span{font:600 11px var(--ui,Inter,sans-serif);color:#6b7680;background:#F2F4F6;border-radius:999px;padding:1px 7px}.crs-cnt span.over{background:#FDE7D5;color:#b54f05}.crs-cnt span.none{background:none;color:#a0a8ae;font-weight:500}
-.crs-item{background:#fff;border:1px solid #E6E9EC;border-radius:18px;margin-bottom:16px;overflow:hidden}
+.crs-item{background:#fff;border:1px solid #E6E9EC;border-radius:18px;margin-bottom:16px;overflow:hidden;transition:box-shadow .3s,border-color .3s,height .35s cubic-bezier(.4,0,.2,1),opacity .3s,transform .35s,margin .35s}
+.crs-item:focus-within{border-color:#f2c39d;box-shadow:0 22px 50px -36px rgba(232,119,34,.6)}
+.crs-new{animation:crsNew .6s cubic-bezier(.2,.8,.2,1)}@keyframes crsNew{from{opacity:0;transform:translateY(18px) scale(.98);box-shadow:0 0 0 4px rgba(232,119,34,.35)}}
+.crs-up{animation:crsUp .45s cubic-bezier(.2,.8,.2,1)}@keyframes crsUp{from{transform:translateY(40px)}}.crs-down{animation:crsDown .45s cubic-bezier(.2,.8,.2,1)}@keyframes crsDown{from{transform:translateY(-40px)}}
+.crs-out{opacity:0;transform:scale(.97);margin-bottom:0 !important;padding-top:0 !important;padding-bottom:0 !important;overflow:hidden;transition:height .35s cubic-bezier(.4,0,.2,1),opacity .25s,transform .3s,margin .35s,padding .35s}
+.crs-pop{animation:crsPopOut .22s ease forwards}@keyframes crsPopOut{to{opacity:0;transform:scale(.6)}}
 .crs .crv-num{font:700 13px Montserrat,var(--ui,Inter),sans-serif;background:#E87722;color:#fff;border-radius:8px;padding:3px 9px;white-space:nowrap}
 .crs-ihead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #EEF0F2}.crs-ihead b{font:700 15px var(--display,Inter,sans-serif)}
-.crs-ib{border:1px solid #E1E5E8;background:#fff;border-radius:8px;padding:5px 10px;font:600 12px var(--ui,Inter,sans-serif);color:#3b4650;cursor:pointer}.crs-ib:disabled{opacity:.35}.crs-ib.del{color:#c0392b}
+.crs-ib{border:1px solid #E1E5E8;background:#fff;border-radius:8px;padding:5px 10px;font:600 12px var(--ui,Inter,sans-serif);color:#3b4650;cursor:pointer}.crs-ib:hover:not(:disabled){border-color:#b9c2c9;transform:translateY(-1px)}.crs-ib.del:hover:not(:disabled){background:#fdecea;border-color:#f3c3bd}.crs-ib:disabled{opacity:.35}.crs-ib.del{color:#c0392b}
 .crs-ibody{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:22px;padding:16px}
 .crs-pvcol{position:sticky;top:120px;align-self:start}
 .crs-pv.crv{background:none;font-size:14px}
 .crs-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .crs-th{width:72px}.crs-th img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #E1E5E8;display:block}.crs-th div{display:flex;justify-content:space-between;margin-top:3px}
 .crs-th button{border:0;background:#F2F4F6;border-radius:6px;width:22px;height:20px;font:700 12px var(--ui,Inter,sans-serif);cursor:pointer;color:#3b4650}.crs-th button:disabled{opacity:.3}
+.crs-th img{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}.crs-th:hover img{transform:scale(1.05);box-shadow:0 10px 20px -12px rgba(0,0,0,.5)}
+.crs-thadd:hover,.crs-add:hover{border-color:#E87722;color:#c9600f;background:#fff8f2}.crs-add,.crs-thadd{transition:all .2s}
 .crs-thadd{height:72px;min-width:72px;padding:0 12px;border:1.5px dashed #CBD2D8;border-radius:10px;background:#FAFBFB;font:600 12px var(--ui,Inter,sans-serif);color:#5b6873;cursor:pointer}
 .crv-img.busy::after{content:"Uploading…";position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,72,81,.75);color:#fff;font:600 15px Montserrat,sans-serif;z-index:4}
 .crs-add{display:block;width:100%;padding:14px;border:1.5px dashed #CBD2D8;border-radius:16px;background:#fff;font:600 14px var(--ui,Inter,sans-serif);color:#3b4650;cursor:pointer}.crs-add.sm{padding:9px;border-radius:12px;font-size:13px;margin-top:8px}

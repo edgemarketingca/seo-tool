@@ -16,25 +16,36 @@ html,body{margin:0;background:#fff}
 .ap-msg img{height:38px;margin-bottom:18px}
 .ap-msg h1{font:700 22px Montserrat,"Segoe UI",sans-serif;margin:0 0 8px;color:#004851}
 .ap-msg p{margin:0;color:#5b6873}
-.ap-tabs{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid #d5dde4}
-.ap-tabs .in{max-width:1180px;margin:0 auto;display:flex;gap:6px;align-items:center;padding:10px max(3vw,16px);overflow-x:auto}
-.ap-tabs button{flex:none;border:0;background:none;font:600 14.5px Montserrat,"Segoe UI",sans-serif;color:#333F48;padding:10px 16px;border-radius:999px;cursor:pointer}
-.ap-tabs button:hover{background:#EEF2F6}
-.ap-tabs button.on{background:#004851;color:#fff}
+.ap-prog{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,#E87722,#ffb27a);z-index:60;transition:transform .1s linear}
+.ap-tabs{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid #e3e8ec;transition:box-shadow .3s}
+.ap-tabs.stuck{box-shadow:0 10px 30px -22px rgba(0,40,46,.6)}
+.ap-tabs .in{width:min(1180px,calc(100% - 2 * max(4vw,18px)));margin:0 auto;display:flex;gap:14px;align-items:center;padding:10px 0;overflow-x:auto;scrollbar-width:none}
+.ap-seg{position:relative;display:flex;flex:none;background:#EEF2F5;border-radius:999px;padding:4px}
+.ap-seg button{position:relative;z-index:1;border:0;background:none;font:700 13.5px Montserrat,"Segoe UI",sans-serif;color:#40505b;padding:9px 18px;border-radius:999px;cursor:pointer;transition:color .25s;white-space:nowrap}
+.ap-seg button.on{color:#fff}
+.ap-seg i{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:#004851;box-shadow:0 6px 16px -8px rgba(0,72,81,.9);transition:transform .45s cubic-bezier(.2,.8,.2,1),width .45s cubic-bezier(.2,.8,.2,1)}
+.ap-jump{display:flex;gap:2px;flex-wrap:nowrap}
+.ap-jump a{flex:none;font:600 13px Montserrat,"Segoe UI",sans-serif;color:#5b6873;padding:8px 12px;border-radius:999px;text-decoration:none;transition:background .2s,color .2s;white-space:nowrap}
+.ap-jump a:hover{background:#EEF2F5;color:#22303a}
+.ap-jump a.on{color:#c9600f;background:#fff1e6}
 .ap-tabs .sp{flex:1}
-.ap-tabs a{flex:none;font:600 13.5px Montserrat,"Segoe UI",sans-serif;color:#fff;background:#E87722;border-radius:999px;padding:9px 14px;text-decoration:none}
-.ap-jump{display:flex;gap:4px;flex-wrap:wrap}
-.ap-jump a{background:none;color:#5b6873;padding:8px 10px}
-.ap-jump a:hover{background:#EEF2F6}
+.ap-doc{flex:none;font:700 13px Montserrat,"Segoe UI",sans-serif;color:#fff !important;background:#E87722;border-radius:999px;padding:9px 15px;text-decoration:none;transition:transform .2s,box-shadow .2s}
+.ap-doc:hover{transform:translateY(-1px);box-shadow:0 10px 20px -10px rgba(232,119,34,.9)}
 .ap-pane[hidden]{display:none}
-.ap-reply{max-width:1180px;margin:0 auto;padding:0 max(3vw,16px) 30px;color:#5b6873;font:14px/1.6 "Open Sans",system-ui,sans-serif}
+.ap-pane{animation:apIn .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes apIn{from{opacity:0;transform:translateY(12px)}}
+.ap-reply{width:min(1180px,calc(100% - 2 * max(4vw,18px)));margin:0 auto;padding:10px 0 40px;color:#5b6873;font:14px/1.6 "Open Sans",system-ui,sans-serif}
+.ap-reply b{color:#22303a}
+.ap-top{position:fixed;right:22px;bottom:22px;z-index:40;width:46px;height:46px;border-radius:50%;border:0;background:#004851;color:#fff;font-size:20px;cursor:pointer;box-shadow:0 14px 30px -12px rgba(0,40,46,.8);opacity:0;transform:translateY(12px) scale(.9);transition:opacity .3s,transform .3s;pointer-events:none}
+.ap-top.on{opacity:1;transform:none;pointer-events:auto}.ap-top:hover{background:#E87722}
+@media (prefers-reduced-motion:reduce){.ap-pane{animation:none}.ap-prog{transition:none}}
 </style>
 </head>
 <body>
 <div id="root"><div class="ap-msg" data-loading><div><img src="edge-logo.png" alt="EDGE Marketing &amp; Design"><h1>Loading…</h1><p>Getting the latest copy.</p></div></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-<script src="creative-view.js?v=1"></script>
+<script src="creative-view.js?v=2"></script>
 <script>
 /* The page a client opens to review ads or posts: publicViews/creative-<token>, written by the tool
    (creative.js) when the team makes or updates the link. Two tabs: Content (the words, to read and
@@ -82,20 +93,53 @@ html,body{margin:0;background:#fff}
     document.title = (doc.clientName ? doc.clientName + ' · ' : '') + (doc.title || CRV.kindLabel(doc));
     const st = document.createElement('style'); st.textContent = CRV.css; document.head.appendChild(st);
     const items = Array.isArray(doc.items) ? doc.items : [];
-    root.innerHTML = '<div class="crv">' + CRV.header(doc, o) +
-      '<nav class="ap-tabs"><div class="in"><button type="button" class="on" data-t="content">Content</button><button type="button" data-t="previews">' + word + ' preview</button>' +
-      '<span class="ap-jump" data-jump>' + items.map((it, i) => '<a href="#item-' + (i + 1) + '">' + (doc.kind === 'post' ? 'Post ' : 'Ad ') + (i + 1) + '</a>').join('') +
-      ((doc.targeting && doc.kind !== 'post') ? '<a href="#targeting">Targeting</a>' : '') + (Array.isArray(doc.timeline) && doc.timeline.length ? '<a href="#timeline">Timeline</a>' : '') + (doc.needed && (doc.needed.items || []).length ? '<a href="#needed">Needed from you</a>' : '') + '</span>' +
-      '<span class="sp"></span>' + (CRV.safeUrl(doc.docUrl) ? '<a href="' + esc(CRV.safeUrl(doc.docUrl)) + '" target="_blank" rel="noopener">Strategy doc</a>' : '') + '</div></nav>' +
+    const jumps = items.map((it, i) => ['item-' + (i + 1), (doc.kind === 'post' ? 'Post ' : 'Ad ') + (i + 1)])
+      .concat(doc.kind !== 'post' && doc.targeting && ((doc.targeting.sets || []).length || (doc.targeting.boxes || []).length) ? [['targeting', doc.kind === 'google' ? 'Budget' : 'Targeting']] : [])
+      .concat(Array.isArray(doc.timeline) && doc.timeline.length ? [['timeline', 'Timeline']] : [])
+      .concat(doc.needed && (doc.needed.items || []).length ? [['needed', 'Needed from you']] : []);
+    root.innerHTML = '<div class="ap-prog" data-prog></div><div class="crv crv-anim">' + CRV.header(doc, o) +
+      '<nav class="ap-tabs" data-nav><div class="in"><div class="ap-seg" data-seg><i></i><button type="button" class="on" data-t="content">Content</button><button type="button" data-t="previews">' + word + ' preview</button></div>' +
+      '<span class="ap-jump" data-jump>' + jumps.map(j => '<a href="#' + j[0] + '" data-j="' + j[0] + '">' + esc(j[1]) + '</a>').join('') + '</span>' +
+      '<span class="sp"></span>' + (CRV.safeUrl(doc.docUrl) ? '<a class="ap-doc" href="' + esc(CRV.safeUrl(doc.docUrl)) + '" target="_blank" rel="noopener">Strategy doc</a>' : '') + '</div></nav>' +
       '<div class="ap-pane" data-p="content">' + CRV.content(doc, o) + '</div>' +
       '<div class="ap-pane" data-p="previews" hidden>' + CRV.previews(doc, o) + '</div>' +
-      '<p class="ap-reply">To approve, or to ask for changes, reply to the message this link came with.' + (v.publishedAt ? ' Last updated ' + esc(new Date(Number(v.publishedAt)).toLocaleDateString('en-CA', {month: 'long', day: 'numeric', year: 'numeric'})) + '.' : '') + '</p>' +
-      CRV.footer(doc) + '</div>';
+      '<p class="ap-reply"><b>Happy with it?</b> To approve, or to ask for changes, reply to the message this link came with.' + (v.publishedAt ? ' Last updated ' + esc(new Date(Number(v.publishedAt)).toLocaleDateString('en-CA', {month: 'long', day: 'numeric', year: 'numeric'})) + '.' : '') + '</p>' +
+      CRV.footer(doc) + '</div><button type="button" class="ap-top" data-top aria-label="Back to top">↑</button>';
     shown = true;
-    const tabs = root.querySelectorAll('[data-t]'), panes = root.querySelectorAll('[data-p]'), jump = root.querySelector('[data-jump]');
-    const show = t => { tabs.forEach(b => b.classList.toggle('on', b.dataset.t === t)); panes.forEach(p => { p.hidden = p.dataset.p !== t; }); if (jump) jump.style.display = t === 'content' ? '' : 'none'; try{ history.replaceState(null, '', '#' + t); }catch(e){} };
-    tabs.forEach(b => b.addEventListener('click', () => { show(b.dataset.t); window.scrollTo({top: root.querySelector('.ap-tabs').offsetTop, behavior: 'smooth'}); }));
-    if (location.hash === '#previews') show('previews');
+    const $q = s => root.querySelector(s), $$ = s => Array.from(root.querySelectorAll(s));
+    const tabs = $$('[data-t]'), panes = $$('[data-p]'), jump = $q('[data-jump]'), seg = $q('[data-seg]'), pill = seg.querySelector('i'), nav = $q('[data-nav]');
+    const placePill = () => { const on = tabs.find(b => b.classList.contains('on')); if (on){ pill.style.width = on.offsetWidth + 'px'; pill.style.transform = 'translateX(' + (on.offsetLeft - 4) + 'px)'; } };
+    /* fade in as things scroll into view */
+    const rm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const io = ('IntersectionObserver' in window && !rm) ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }), {rootMargin: '0px 0px -8% 0px', threshold: 0.08}) : null;
+    const watch = () => $$('.crv-rv:not(.in)').forEach(el => { if (io && el.offsetParent !== null) io.observe(el); else if (!io) el.classList.add('in'); });
+    const show = t => { tabs.forEach(b => b.classList.toggle('on', b.dataset.t === t)); panes.forEach(p => { p.hidden = p.dataset.p !== t; }); if (jump) jump.style.display = t === 'content' ? '' : 'none'; placePill(); setTimeout(watch, 30); try{ history.replaceState(null, '', '#' + t); }catch(e){} };
+    tabs.forEach(b => b.addEventListener('click', () => { show(b.dataset.t); const y = nav.getBoundingClientRect().top + scrollY; if (scrollY > y) window.scrollTo({top: y, behavior: rm ? 'auto' : 'smooth'}); }));
+    /* the section you're reading lights up in the bar; progress along the top */
+    const prog = root.querySelector('[data-prog]'), topBtn = $q('[data-top]'), links = $$('[data-j]');
+    const onScroll = () => {
+      const h = document.documentElement.scrollHeight - innerHeight; prog.style.transform = 'scaleX(' + (h > 0 ? Math.min(1, scrollY / h) : 0) + ')';
+      nav.classList.toggle('stuck', nav.getBoundingClientRect().top <= 0); topBtn.classList.toggle('on', scrollY > innerHeight);
+      let cur = ''; links.forEach(a => { const el = document.getElementById(a.dataset.j); if (el && el.offsetParent !== null && el.getBoundingClientRect().top < 140) cur = a.dataset.j; });
+      links.forEach(a => a.classList.toggle('on', a.dataset.j === cur));
+    };
+    addEventListener('scroll', onScroll, {passive: true}); addEventListener('resize', () => { placePill(); onScroll(); });
+    links.forEach(a => a.addEventListener('click', e => { const el = document.getElementById(a.dataset.j); if (!el) return; e.preventDefault(); window.scrollTo({top: el.getBoundingClientRect().top + scrollY - 76, behavior: rm ? 'auto' : 'smooth'}); }));
+    topBtn.addEventListener('click', () => window.scrollTo({top: 0, behavior: rm ? 'auto' : 'smooth'}));
+    /* click a preview or an image to see it larger */
+    const zoom = el => {
+      const lb = document.createElement('div'); lb.className = 'crv-lb'; lb.setAttribute('role', 'dialog');
+      const img = el.querySelector('img'), dev = el.querySelector('.crv-device');
+      lb.innerHTML = '<div>' + (dev ? '<div class="crv-device">' + dev.innerHTML + '</div>' : '<img alt="" src="' + esc(img ? img.src : '') + '">') + '</div>';
+      root.querySelector('.crv').appendChild(lb);
+      const close = () => { lb.remove(); removeEventListener('keydown', k); };
+      const k = e => { if (e.key === 'Escape') close(); };
+      lb.addEventListener('click', close); addEventListener('keydown', k);
+    };
+    root.addEventListener('click', e => { const z = e.target.closest('[data-zoom]'); if (z && !e.target.closest('a')) zoom(z); });
+    root.addEventListener('keydown', e => { const z = e.target.closest && e.target.closest('[data-zoom]'); if (z && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); zoom(z); } });
+    if (location.hash === '#previews') show('previews'); else { placePill(); watch(); }
+    onScroll(); requestAnimationFrame(placePill); if (document.fonts && document.fonts.ready) document.fonts.ready.then(placePill);
   })().catch(e => { try{ console.warn('approve', e); }catch(x){} if (!shown) msg('This page could not load', 'Please refresh in a moment, or ask EDGE Marketing for the link again.'); else try{ console.warn('approve', e); }catch(x){} });
 })();
 </script>

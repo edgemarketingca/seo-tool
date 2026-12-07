@@ -19,7 +19,7 @@ const offApp = () => { const b = document.body; return !b || b.classList.contain
 const raf = cb => requestAnimationFrame(() => requestAnimationFrame(cb));
 
 /* ---------------------------------------------------------------- ripple */
-const RIPPLE_SEL = 'button, .btn, [role="button"], .tree-row, .tree-kid, .tree-all, .rail-nav-btn, .recent-row, .hub-card, .gbp-tab, .mt-ov';
+const RIPPLE_SEL = 'button, .btn, [role="button"], .tree-row, .tree-kid, .tree-all, .rail-nav-btn, .recent-row, .hub-card, .gbp-tab, .mt-ov, .crl-card, [data-crslot], .os-acct, .os-soc, .os-waitl button';
 document.addEventListener('pointerdown', safe(e => {
   if (RM.matches || e.button !== 0 || offApp()) return;
   const t = e.target.closest(RIPPLE_SEL);

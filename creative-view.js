@@ -165,16 +165,19 @@ function preview(doc, item, o, net){
   return pvFacebook(doc, item, o, sp);
 }
 
-/* ---------- the plan, as a page ---------- */
+/* ---------- the plan, as a page (magazine-style, EDGE branded) ---------- */
+const metaVal = v => String(v || '').split(/\s+·\s+/).filter(Boolean).map(x => '<span>' + esc(x) + '</span>').join('');
 function header(doc, o){
   const m = doc.meta || {};
   const cells = [['Client', m.contact || doc.clientName], ['Objective', m.objective], [doc.kind === 'post' ? 'Posting window' : 'Duration', m.duration], ['Budget', doc.kind === 'post' ? '' : m.budget], ['Date', m.date], ['Prepared by', m.preparedBy]].filter(c => c[1]);
-  return '<header class="crv-band crv-top"><div class="crv-wrap">' +
-    '<div class="crv-topbar"><span class="crv-logo">' + (o.logo ? '<img alt="EDGE Marketing &amp; Design" src="' + esc(o.logo) + '">' : '<b>EDGE</b> Marketing &amp; Design') + '</span>' + (o.status ? '<span class="crv-status">' + o.status + '</span>' : '') + '</div>' +
-    '<p class="crv-kicker">' + esc(kicker(doc)) + '</p><h1>' + esc(doc.title || 'Untitled plan') + '</h1>' + (doc.goal ? '<p class="crv-sub">' + para(doc.goal) + '</p>' : '') +
-    (cells.length ? '<div class="crv-meta">' + cells.map(c => '<div><p class="crv-lbl">' + esc(c[0]) + '</p><p>' + esc(c[1]) + '</p></div>').join('') + '</div>' : '') + '</div></header>';
+  return '<header class="crv-band crv-top"><span class="crv-arc" aria-hidden="true"></span><div class="crv-wrap">' +
+    '<div class="crv-topbar"><span class="crv-logo">' + (o.logo ? '<img alt="EDGE Marketing &amp; Design" src="' + esc(o.logo) + '">' : '<b>EDGE</b> Marketing &amp; Design') + '</span>' +
+      '<span class="crv-for">Prepared for <b>' + esc(doc.clientName || 'you') + '</b></span>' + (o.status ? '<span class="crv-status"><i></i>' + o.status + '</span>' : '') + '</div>' +
+    '<p class="crv-kicker"><span>' + esc(kindLabel(doc)) + '</span><em>For your review</em></p><h1>' + esc(doc.title || 'Untitled plan') + '</h1>' + (doc.goal ? '<p class="crv-sub">' + para(doc.goal) + '</p>' : '') +
+    (cells.length ? '<div class="crv-meta">' + cells.map(c => '<div><p class="crv-lbl">' + esc(c[0]) + '</p><p class="crv-mv">' + metaVal(c[1]) + '</p></div>').join('') + '</div>' : '') + '</div></header>';
 }
 const itemWord = doc => doc.kind === 'post' ? 'Post' : 'Ad';
+const two = n => (n < 10 ? '0' : '') + n;
 function chips(doc, item){
   const c = [];
   if (doc.kind === 'post') arr(item.networks).forEach(n => c.push((NETS[n] || {l: n}).l));
@@ -185,134 +188,210 @@ function chips(doc, item){
   if (item.when) c.push(item.when);
   return c.map(x => '<span class="crv-chip">' + esc(x) + '</span>').join('');
 }
+/* one headline / description / callout, with how much of the platform's limit it uses */
+function tile(x, lim){
+  const n = String(x).length, p = lim ? Math.min(100, Math.round(n / lim * 100)) : 0;
+  return '<li class="crv-tile' + (lim && n > lim ? ' over' : '') + '"><span class="crv-tt">' + esc(x) + '</span>' + (lim ? '<span class="crv-meter" title="' + n + ' of ' + lim + ' characters"><i style="width:' + p + '%"></i></span>' : '') + counts(x, lim) + '</li>';
+}
 /* Content tab: the copy, block by block (the client reads and approves the words). */
 function contentItem(doc, item, i, o){
   const net = doc.kind === 'google' ? 'google' : doc.kind === 'post' ? 'post' : (item.network || 'meta');
   const L = LIMITS[net] || {};
-  const list = (lbl, xs, lim) => xs.length ? '<div class="crv-blk"><p class="crv-lbl">' + esc(lbl) + ' (' + xs.length + ')</p><ul class="crv-hl">' + xs.map(x => '<li>' + esc(x) + counts(x, lim) + '</li>').join('') + '</ul></div>' : '';
+  const list = (lbl, xs, lim, cls) => xs.length ? '<div class="crv-blk crv-rv"><p class="crv-lbl">' + esc(lbl) + ' <b>' + xs.length + '</b></p><ul class="crv-tiles ' + (cls || '') + '">' + xs.map(x => tile(x, lim)).join('') + '</ul></div>' : '';
   const imgs = arr(item.images).map(id => o.img(id)).filter(Boolean);
   let body = '';
   if (doc.kind === 'google'){
-    body = list('Headlines', arr(item.headlines), L.headlines) + list('Descriptions', arr(item.descriptions), L.descriptions) +
-      (item.path1 || item.path2 ? '<div class="crv-blk"><p class="crv-lbl">Display path</p><p>' + esc(domainOf(doc, item)) + '/' + esc([item.path1, item.path2].filter(Boolean).join('/')) + '</p></div>' : '') +
-      list('Sitelinks', arr(item.sitelinks).map(s => String(s).split('|')[0].trim()), 25) + list('Callouts', arr(item.callouts), 25);
+    body = list('Headlines', arr(item.headlines), L.headlines) +
+      (arr(item.descriptions).length ? '<div class="crv-blk crv-rv"><p class="crv-lbl">Descriptions <b>' + arr(item.descriptions).length + '</b></p>' + arr(item.descriptions).map(x => '<blockquote class="crv-quote">' + esc(x) + counts(x, L.descriptions) + '</blockquote>').join('') + '</div>' : '') +
+      (item.path1 || item.path2 ? '<div class="crv-blk crv-rv"><p class="crv-lbl">Display path</p><p class="crv-path">' + esc(domainOf(doc, item)) + '<b>/' + esc([item.path1, item.path2].filter(Boolean).join('/')) + '</b></p></div>' : '') +
+      (arr(item.sitelinks).length ? '<div class="crv-blk crv-rv"><p class="crv-lbl">Sitelinks <b>' + arr(item.sitelinks).length + '</b></p><div class="crv-links">' + arr(item.sitelinks).map(s => { const [t, u] = String(s).split('|').map(x => x.trim()); return safeUrl(u) ? '<a class="crv-sl" href="' + esc(safeUrl(u)) + '" target="_blank" rel="noopener">' + esc(t) + '<i>' + I.chev + '</i></a>' : '<span class="crv-sl">' + esc(t) + '</span>'; }).join('') + '</div></div>' : '') +
+      (arr(item.callouts).length ? '<div class="crv-blk crv-rv"><p class="crv-lbl">Callouts <b>' + arr(item.callouts).length + '</b></p><div class="crv-chips">' + arr(item.callouts).map(x => '<span class="crv-chip big">' + esc(x) + '</span>').join('') + '</div></div>' : '');
   } else {
-    if (item.imageHeadline) body += '<div class="crv-blk"><p class="crv-lbl">Image headline</p><h3 class="crv-ih">' + esc(item.imageHeadline) + '</h3></div>';
-    if (item.primary) body += '<div class="crv-blk crv-primary"><p class="crv-lbl">' + (doc.kind === 'post' ? 'Caption' : 'Primary text') + ' ' + counts(item.primary, doc.kind === 'post' ? Math.min.apply(null, arr(item.networks).map(n => LIMITS.post[n] || 5000).concat([5000])) : L.primary) + '</p><p>' + para(item.primary) + '</p></div>';
-    if (item.hashtags) body += '<div class="crv-blk"><p class="crv-lbl">Hashtags</p><p class="crv-tags">' + esc(item.hashtags) + '</p></div>';
-    body += list('Headlines', arr(item.headlines), L.headlines) + list('Descriptions', arr(item.descriptions), L.descriptions);
-    if (item.visual) body += '<div class="crv-blk"><p class="crv-lbl">Visual</p><p>' + esc(item.visual) + '</p></div>';
+    if (item.imageHeadline) body += '<div class="crv-blk crv-rv"><p class="crv-lbl">On the creative</p><h3 class="crv-ih">“' + esc(item.imageHeadline) + '”</h3></div>';
+    if (item.primary) body += '<div class="crv-blk crv-primary crv-rv"><p class="crv-lbl">' + (doc.kind === 'post' ? 'Caption' : 'Primary text') + ' ' + counts(item.primary, doc.kind === 'post' ? Math.min.apply(null, arr(item.networks).map(n => LIMITS.post[n] || 5000).concat([5000])) : L.primary) + '</p><p class="crv-dropcap">' + para(item.primary) + '</p></div>';
+    if (item.hashtags) body += '<div class="crv-blk crv-rv"><p class="crv-lbl">Hashtags</p><p class="crv-tags">' + esc(item.hashtags) + '</p></div>';
+    body += list('Headlines', arr(item.headlines), L.headlines) + list('Descriptions', arr(item.descriptions), L.descriptions, 'one');
+    if (item.visual) body += '<div class="crv-blk crv-rv"><p class="crv-lbl">The visual</p><p class="crv-visual">' + esc(item.visual) + '</p></div>';
   }
-  if (safeUrl(item.destination)) body += '<div class="crv-blk"><p class="crv-lbl">Destination</p><a class="crv-dest" href="' + esc(safeUrl(item.destination)) + '" target="_blank" rel="noopener">' + esc(String(item.destination).replace(/^https?:\/\//, '')) + '</a></div>';
-  return '<article class="crv-ad" id="item-' + (i + 1) + '"><div class="crv-adhead"><span class="crv-num">' + itemWord(doc) + ' ' + (i + 1) + '</span><h3>' + esc(item.name || itemWord(doc) + ' ' + (i + 1)) + '</h3><div class="crv-chips">' + chips(doc, item) + '</div></div>' +
-    '<div class="crv-adbody' + (imgs.length ? '' : ' noimg') + '">' + (imgs.length ? '<div class="crv-thumbs">' + imgs.map(u => '<img alt="" src="' + esc(u) + '">').join('') + '</div>' : '') + '<div class="crv-copy">' + (body || '<p class="crv-empty">No copy yet.</p>') + '</div></div>' +
-    (item.note ? '<p class="crv-note">' + esc(item.note) + '</p>' : '') + '</article>';
+  if (safeUrl(item.destination)) body += '<div class="crv-blk crv-rv"><p class="crv-lbl">Where it sends people</p><a class="crv-dest" href="' + esc(safeUrl(item.destination)) + '" target="_blank" rel="noopener"><span><b>' + esc(dom(item.destination)) + '</b><small>' + esc(String(item.destination).replace(/^https?:\/\/[^/]+/, '') || '/') + '</small></span><i>' + I.chev + '</i></a></div>';
+  return '<article class="crv-ad crv-rv" id="item-' + (i + 1) + '"><aside class="crv-adside"><span class="crv-big-n" aria-hidden="true">' + two(i + 1) + '</span><span class="crv-num">' + itemWord(doc) + ' ' + (i + 1) + '</span><h3>' + esc(item.name || itemWord(doc) + ' ' + (i + 1)) + '</h3><div class="crv-chips">' + chips(doc, item) + '</div>' +
+    (imgs.length ? '<div class="crv-thumbs">' + imgs.map(u => '<button type="button" class="crv-zoom" data-zoom><img alt="" src="' + esc(u) + '"></button>').join('') + '</div>' : '') + '</aside>' +
+    '<div class="crv-copy">' + (body || '<p class="crv-empty">No copy yet.</p>') + (item.note ? '<div class="crv-note crv-rv"><span class="crv-note-ic" aria-hidden="true">✦</span><div><p class="crv-lbl">A note from EDGE</p><p>' + para(item.note) + '</p></div></div>' : '') + '</div></article>';
 }
-function targeting(doc){
+function secHead(n, title, sub){ return '<div class="crv-sechead crv-rv"><span class="crv-secn">' + two(n) + '</span><div><h2>' + esc(title) + '</h2>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div></div>'; }
+function targeting(doc, n){
   const t = doc.targeting || {}, sets = Array.isArray(t.sets) ? t.sets.filter(s => s && (s.name || s.desc)) : [], boxes = Array.isArray(t.boxes) ? t.boxes.filter(b => b && b.t) : [];
   const cols = [['Geography', arr(t.geo)], ['Demographics', arr(t.demo)], [doc.kind === 'google' ? 'Keyword themes' : 'Detailed targeting', arr(t.detailed)]].filter(c => c[1].length);
   if (doc.kind === 'post' || (!sets.length && !boxes.length && !cols.length)) return '';
-  return '<section class="crv-band alt" id="targeting"><div class="crv-wrap"><h2>' + (doc.kind === 'google' ? 'Campaigns and budget' : 'Targeting and budget') + '</h2>' +
-    (sets.length ? '<div class="crv-sets">' + sets.map((s, i) => { const p = Math.max(0, Math.min(100, Number(s.pct) || 0)); return '<div class="crv-set' + (i % 2 ? ' warm' : '') + '"><div class="crv-top2"><div><span class="crv-tag">' + (doc.kind === 'google' ? 'Campaign ' : 'Ad set ') + (i + 1) + '</span><h3>' + esc(s.name) + '</h3></div>' + (p ? '<span class="crv-big">' + p + '%</span>' : '') + '</div>' +
-      (p ? '<div class="crv-bar"><i style="width:' + p + '%"></i></div>' : '') + (s.desc ? '<p>' + esc(s.desc) + '</p>' : '') + (arr(s.money).length ? '<div class="crv-money">' + arr(s.money).map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '</div>'; }).join('') + '</div>' : '') +
-    (boxes.length ? '<div class="crv-stats">' + boxes.map(b => '<div class="crv-stat"><p class="crv-lbl">' + esc(b.l) + '</p><p>' + esc(b.t) + '</p></div>').join('') + '</div>' : '') +
-    (cols.length ? '<div class="crv-aud">' + cols.map(c => '<div class="crv-box' + (c[1].length > 6 ? ' wide' : '') + '"><p class="crv-lbl">' + esc(c[0]) + '</p><div class="crv-chips">' + c[1].map(x => '<span class="crv-chip">' + esc(x) + '</span>').join('') + '</div></div>').join('') + '</div>' : '') +
+  return '<section class="crv-band alt" id="targeting"><div class="crv-wrap">' + secHead(n, doc.kind === 'google' ? 'Campaigns and budget' : 'Targeting and budget', 'Who sees the ads, and how the budget is split.') +
+    (sets.length ? '<div class="crv-sets">' + sets.map((s, i) => { const p = Math.max(0, Math.min(100, Number(s.pct) || 0)); return '<div class="crv-set crv-rv' + (i % 2 ? ' warm' : '') + '"><div class="crv-top2"><div><span class="crv-tag">' + (doc.kind === 'google' ? 'Campaign ' : 'Ad set ') + (i + 1) + '</span><h3>' + esc(s.name) + '</h3></div>' + (p ? '<span class="crv-big">' + p + '<small>%</small></span>' : '') + '</div>' +
+      (p ? '<div class="crv-bar"><i style="--w:' + p + '%"></i></div>' : '') + (s.desc ? '<p>' + esc(s.desc) + '</p>' : '') + (arr(s.money).length ? '<div class="crv-money">' + arr(s.money).map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '</div>'; }).join('') + '</div>' : '') +
+    (boxes.length ? '<div class="crv-stats">' + boxes.map(b => '<div class="crv-stat crv-rv"><p class="crv-lbl">' + esc(b.l) + '</p><p>' + esc(b.t) + '</p></div>').join('') + '</div>' : '') +
+    (cols.length ? '<div class="crv-aud">' + cols.map(c => '<div class="crv-box crv-rv' + (c[1].length > 4 || c[1].some(x => String(x).length > 40) ? ' wide' : '') + '"><p class="crv-lbl">' + esc(c[0]) + '</p><div class="crv-chips">' + c[1].map(x => '<span class="crv-chip big">' + esc(x) + '</span>').join('') + '</div></div>').join('') + '</div>' : '') +
     '</div></section>';
 }
-function timeline(doc){
+function timeline(doc, n){
   const tl = Array.isArray(doc.timeline) ? doc.timeline.filter(r => r && (r.when || r.what)) : [];
   if (!tl.length) return '';
-  return '<section class="crv-band" id="timeline"><div class="crv-wrap"><h2>' + (doc.kind === 'post' ? 'Posting schedule' : 'Timeline and optimization') + '</h2><ul class="crv-tl">' + tl.map(r => '<li><b>' + esc(r.when) + '</b><span>' + esc(r.what) + '</span></li>').join('') + '</ul></div></section>';
+  return '<section class="crv-band" id="timeline"><div class="crv-wrap">' + secHead(n, doc.kind === 'post' ? 'Posting schedule' : 'Timeline and optimization', 'What happens, and when.') + '<ol class="crv-tl">' + tl.map(r => '<li class="crv-rv"><b>' + esc(r.when) + '</b><span>' + esc(r.what) + '</span></li>').join('') + '</ol></div></section>';
 }
-function needed(doc){
-  const n = doc.needed || {}, items = Array.isArray(n.items) ? n.items.filter(x => x && (x.t || x.d)) : [];
+function needed(doc, n){
+  const nd = doc.needed || {}, items = Array.isArray(nd.items) ? nd.items.filter(x => x && (x.t || x.d)) : [];
   if (!items.length) return '';
-  return '<section class="crv-band alt" id="needed"><div class="crv-wrap"><div class="crv-needhead"><h2>' + esc(n.title || ('Needed from ' + (doc.clientName || 'you'))) + '</h2>' + (n.due ? '<span class="crv-due">' + esc(n.due) + '</span>' : '') + '</div>' +
-    '<ul class="crv-need">' + items.map(x => '<li><div><b>' + esc(x.t) + '</b>' + (x.d ? '<span>' + esc(x.d) + '</span>' : '') + '</div></li>').join('') + '</ul></div></section>';
+  return '<section class="crv-band alt" id="needed"><div class="crv-wrap"><div class="crv-needhead">' + secHead(n, nd.title || ('Needed from ' + (doc.clientName || 'you'))) + (nd.due ? '<span class="crv-due">' + esc(nd.due) + '</span>' : '') + '</div>' +
+    '<ul class="crv-need">' + items.map((x, i) => '<li class="crv-rv"><span class="crv-chk">' + (i + 1) + '</span><div><b>' + esc(x.t) + '</b>' + (x.d ? '<span>' + esc(x.d) + '</span>' : '') + '</div></li>').join('') + '</ul></div></section>';
 }
 function content(doc, o){
   const items = Array.isArray(doc.items) ? doc.items : [];
-  return '<section class="crv-band" id="copy"><div class="crv-wrap narrow"><h2>' + (doc.kind === 'post' ? 'Post copy' : 'Ad copy') + '</h2>' +
-    (items.length ? items.map((it, i) => contentItem(doc, it, i, o)).join('') : '<p class="crv-empty">Nothing here yet.</p>') + '</div></section>' + targeting(doc) + timeline(doc) + needed(doc);
+  let n = 1; const T = targeting(doc, 2), n2 = T ? 3 : 2, TL = timeline(doc, n2), N = needed(doc, TL ? n2 + 1 : n2);
+  return '<section class="crv-band" id="copy"><div class="crv-wrap">' + secHead(n, doc.kind === 'post' ? 'Post copy' : 'Ad copy', items.length + ' ' + (doc.kind === 'post' ? (items.length === 1 ? 'post' : 'posts') : (items.length === 1 ? 'ad' : 'ads')) + ' to read and approve.') +
+    (items.length ? items.map((it, i) => contentItem(doc, it, i, o)).join('') : '<p class="crv-empty">Nothing here yet.</p>') + '</div></section>' + T + TL + N;
 }
 /* Previews tab: every item in every placement, as people will see it once it's live. */
 function previews(doc, o){
   const items = Array.isArray(doc.items) ? doc.items : [];
-  return '<section class="crv-band crv-pvband"><div class="crv-wrap"><h2>' + (doc.kind === 'post' ? 'How the posts will look' : 'How the ads will look') + '</h2><p class="crv-pvnote">' +
-    (doc.kind === 'google' ? 'Google mixes the headlines and descriptions, so each ad can show in different combinations. Two of them are shown here.' : doc.kind === 'post' ? 'Each post as it will appear on each network it goes to.' : 'Each ad as it will appear in the feed once it is approved and running. Facebook & Instagram ads show on both.') + '</p>' +
-    (items.length ? items.map((it, i) => '<div class="crv-pvitem"><div class="crv-pvlbl"><span class="crv-num">' + itemWord(doc) + ' ' + (i + 1) + '</span><b>' + esc(it.name || '') + '</b></div><div class="crv-pvgrid">' +
-      placements(doc, it).map(p => '<figure><figcaption>' + esc(p[1]) + '</figcaption>' + preview(doc, it, o, p[0]) + '</figure>').join('') + '</div></div>').join('') : '<p class="crv-empty">Nothing here yet.</p>') + '</div></section>';
+  return '<section class="crv-band crv-pvband"><div class="crv-wrap">' + secHead(1, doc.kind === 'post' ? 'How the posts will look' : 'How the ads will look',
+    doc.kind === 'google' ? 'Google mixes the headlines and descriptions, so each ad shows in different combinations. Two are shown here. Click one to see it larger.' : doc.kind === 'post' ? 'Each post as it will appear on each network. Click one to see it larger.' : 'Each ad as it will appear in the feed once it’s approved and running. Facebook & Instagram ads show on both. Click one to see it larger.') +
+    (items.length ? items.map((it, i) => '<div class="crv-pvitem crv-rv"><div class="crv-pvlbl"><span class="crv-num">' + itemWord(doc) + ' ' + (i + 1) + '</span><b>' + esc(it.name || '') + '</b></div><div class="crv-pvgrid">' +
+      placements(doc, it).map(p => '<figure class="crv-fig" data-zoom tabindex="0"><figcaption>' + esc(p[1]) + '</figcaption><div class="crv-device">' + preview(doc, it, o, p[0]) + '</div></figure>').join('') + '</div></div>').join('') : '<p class="crv-empty">Nothing here yet.</p>') + '</div></section>';
 }
 function footer(doc){
-  return '<footer class="crv-band crv-foot"><div class="crv-wrap"><span>Prepared by EDGE Marketing &amp; Design' + (doc.clientName ? ' for ' + esc(doc.clientName) : '') + ((doc.meta || {}).date ? ' · ' + esc(doc.meta.date) : '') + '</span>' +
+  return '<footer class="crv-band crv-foot"><div class="crv-wrap"><span class="crv-flogo">EDGE <em>Marketing &amp; Design</em></span><span>Prepared' + (doc.clientName ? ' for ' + esc(doc.clientName) : '') + ((doc.meta || {}).date ? ' · ' + esc(doc.meta.date) : '') + '</span>' +
     (safeUrl(doc.docUrl) ? '<a href="' + esc(safeUrl(doc.docUrl)) + '" target="_blank" rel="noopener">Strategy doc</a>' : '') + '<a href="https://edgemarketing.ca" target="_blank" rel="noopener">edgemarketing.ca</a></div></footer>';
 }
 
 /* ---------- styles (scoped to .crv) ---------- */
 const css = `
-.crv{--orange:#E87722;--green:#004851;--grey:#333F48;--light:#DDE5ED;--panel:#EEF2F6;--card:#fff;--ink:#333F48;--soft:#5b6873;--line:#d5dde4;
-  background:#fff;color:var(--ink);font:16px/1.6 "Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.crv{--orange:#E87722;--orange-d:#c9600f;--green:#004851;--green-d:#00363d;--grey:#333F48;--light:#DDE5ED;--panel:#F1F4F7;--card:#fff;--ink:#22303a;--soft:#5b6873;--line:#dfe5ea;--lav:#9595D2;
+  --ease:cubic-bezier(.2,.8,.2,1);background:#fff;color:var(--ink);font:16.5px/1.65 "Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 .crv *{box-sizing:border-box;min-width:0}
-.crv h1,.crv h2,.crv h3,.crv .crv-lbl,.crv .crv-num,.crv .crv-chip,.crv .crv-kicker{font-family:Montserrat,"Segoe UI",system-ui,sans-serif}
-.crv h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0;color:#fff;font-weight:700;text-wrap:balance}
-.crv h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 18px;color:var(--orange);font-weight:700}
-.crv h3{font-family:Merriweather,Georgia,serif;font-size:19px;line-height:1.3;margin:0;color:var(--ink)}
-.crv .crv-lbl{font-size:13px;color:var(--soft);font-weight:700;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.crv h1,.crv h2,.crv .crv-lbl,.crv .crv-num,.crv .crv-chip,.crv .crv-kicker{font-family:Montserrat,"Segoe UI",system-ui,sans-serif}
+.crv h1{font-size:clamp(36px,5.6vw,68px);line-height:1.02;letter-spacing:-.025em;margin:0;color:#fff;font-weight:800;text-wrap:balance;max-width:16ch}
+.crv h2{font-size:clamp(26px,3.4vw,40px);line-height:1.08;letter-spacing:-.015em;margin:0;color:var(--ink);font-weight:800}
+.crv h3{font-family:Merriweather,Georgia,serif;font-size:20px;line-height:1.3;margin:0;color:var(--ink)}
+.crv .crv-lbl{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);font-weight:700;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.crv .crv-lbl b{font-weight:700;color:var(--orange);letter-spacing:0}
 .crv a{color:var(--orange)}
-.crv-band{padding:clamp(28px,4vw,56px) max(3vw,16px)}.crv-band.alt{background:var(--panel)}
-.crv-wrap{max-width:1180px;margin:0 auto}.crv-wrap.narrow{max-width:1100px}
-.crv-top{background:var(--green);color:#fff}
-.crv-topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:28px}
-.crv-logo{background:#fff;border-radius:10px;padding:10px 14px;display:inline-flex;align-items:center;color:var(--green);font:600 15px Montserrat,sans-serif}
-.crv-logo img{height:40px;display:block}
-.crv-status{font:600 13px Montserrat,sans-serif;background:rgba(255,255,255,.14);border-radius:999px;padding:6px 12px;color:#fff}
-.crv-kicker{font-weight:600;color:var(--light);font-size:15px;margin:0 0 10px}
-.crv-sub{color:var(--light);max-width:62ch;margin:14px 0 0}
-.crv-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:rgba(255,255,255,.18);border-radius:12px;overflow:hidden;margin-top:28px}
-.crv-meta div{background:#00393f;padding:14px 16px}.crv-meta .crv-lbl{color:#9fc0c4}.crv-meta p{margin:0;color:#fff;font-weight:600}
-.crv-ad{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:28px;overflow:hidden;scroll-margin-top:80px}
-.crv-adhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
-.crv-num{font-weight:700;font-size:14px;background:var(--orange);color:#fff;border-radius:8px;padding:4px 10px;white-space:nowrap}
-.crv-adhead h3{flex:1 1 220px}
+.crv-band{padding:clamp(40px,6vw,88px) max(4vw,18px);position:relative}.crv-band.alt{background:var(--panel)}
+.crv-wrap{max-width:1180px;margin:0 auto;position:relative}
+/* header */
+.crv-top{background:radial-gradient(900px 500px at 105% -10%,rgba(232,119,34,.28),transparent 60%),radial-gradient(700px 400px at -10% 120%,rgba(149,149,210,.22),transparent 60%),linear-gradient(160deg,#00505a,var(--green) 45%,var(--green-d));color:#fff;overflow:hidden;padding-bottom:clamp(40px,6vw,72px)}
+.crv-arc{position:absolute;right:-180px;top:-200px;width:620px;height:620px;border-radius:50%;border:80px solid rgba(232,119,34,.10);pointer-events:none;animation:crvFloat 14s ease-in-out infinite}
+@keyframes crvFloat{50%{transform:translate(-30px,24px) rotate(8deg)}}
+.crv-topbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:clamp(36px,6vw,70px)}
+.crv-logo{background:#fff;border-radius:12px;padding:9px 13px;display:inline-flex;align-items:center;color:var(--green);font:700 15px Montserrat,sans-serif;box-shadow:0 10px 30px -14px rgba(0,0,0,.5)}
+.crv-logo img{height:34px;display:block}
+.crv-for{flex:1;font:500 14px Montserrat,sans-serif;color:#b9d2d5}.crv-for b{color:#fff;font-weight:700}
+.crv-status{display:inline-flex;align-items:center;gap:8px;font:600 12.5px Montserrat,sans-serif;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 13px;color:#fff;backdrop-filter:blur(6px)}
+.crv-status i{width:7px;height:7px;border-radius:50%;background:#5fe0a0;box-shadow:0 0 0 0 rgba(95,224,160,.6);animation:crvPulse 2s infinite}
+@keyframes crvPulse{70%{box-shadow:0 0 0 8px rgba(95,224,160,0)}100%{box-shadow:0 0 0 0 rgba(95,224,160,0)}}
+.crv-kicker{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-weight:700;font-size:12.5px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 18px;color:#ffd2ae}
+.crv-kicker span::after{content:"";display:inline-block;width:42px;height:2px;background:var(--orange);margin-left:14px;vertical-align:middle}
+.crv-kicker em{font-style:normal;color:#9fc0c4}
+.crv-sub{font-family:Merriweather,Georgia,serif;font-weight:300;font-style:italic;font-size:clamp(17px,1.7vw,21px);line-height:1.6;color:#d8e6e8;max-width:60ch;margin:22px 0 0}
+.crv-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:clamp(30px,4vw,48px)}
+.crv-meta>div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 16px;transition:background .25s,transform .25s var(--ease)}
+.crv-meta>div:hover{background:rgba(255,255,255,.12);transform:translateY(-2px)}
+.crv-meta .crv-lbl{color:#8fb6bb;margin-bottom:6px}
+.crv-mv{margin:0;color:#fff;font-weight:600;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}.crv-mv span{display:block}.crv-mv span+span{font-weight:400;color:#cfe0e2;font-size:13.5px}
+/* section heads */
+.crv-sechead{display:flex;align-items:flex-start;gap:18px;margin-bottom:clamp(26px,3.5vw,44px)}
+.crv-secn{font:800 15px Montserrat,sans-serif;color:var(--orange);border:2px solid var(--orange);border-radius:999px;padding:6px 10px;line-height:1;margin-top:8px}
+.crv-sechead p{margin:8px 0 0;color:var(--soft);max-width:62ch}
+/* an ad, laid out like a spread */
+.crv-ad{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(20px,4vw,56px);padding:clamp(24px,3vw,40px) 0;border-top:1px solid var(--line);scroll-margin-top:90px}
+.crv-ad:first-of-type{border-top:0}
+.crv-adside{position:sticky;top:90px;align-self:start}
+.crv-big-n{display:block;font:800 clamp(64px,8vw,104px)/.9 Montserrat,sans-serif;color:transparent;-webkit-text-stroke:2px var(--orange);opacity:.9;margin-bottom:14px;letter-spacing:-.04em}
+.crv-num{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:var(--orange);color:#fff;border-radius:999px;padding:4px 11px;white-space:nowrap}
+.crv-adside h3{font-size:clamp(21px,2.2vw,26px);margin:12px 0 14px}
 .crv-chips{display:flex;flex-wrap:wrap;gap:6px}
-.crv-chip{font-size:13px;font-weight:600;background:var(--panel);border-radius:999px;padding:3px 10px;white-space:nowrap}
-.crv-adbody{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:24px;padding:20px}.crv-adbody.noimg{grid-template-columns:1fr}
-.crv-thumbs{display:grid;gap:8px;align-content:start}.crv-thumbs img{width:100%;border-radius:10px;display:block;border:1px solid var(--line)}
-.crv-blk{margin-bottom:18px}.crv-blk p{margin:0}
-.crv-ih{font-family:Montserrat,sans-serif !important;color:var(--orange) !important}
-.crv-primary p{white-space:normal}
-.crv-hl{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.crv-hl li{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-top:1px solid var(--line);font-size:15px}.crv-hl li:first-child{border-top:0}
-.crv-n{flex:none;font:600 12px Montserrat,sans-serif;color:var(--soft);background:var(--panel);border-radius:999px;padding:2px 8px;align-self:center}.crv-n.over{background:#fde7d5;color:#b54f05}
-.crv-dest{word-break:break-all;font-weight:600}
-.crv-note{margin:0;padding:12px 20px;background:#fff8f1;border-top:1px solid #f3e0cf;font-size:14px;color:#8a4b17}
-.crv-tags{color:#1d6fb8}
+.crv-chip{font-size:12.5px;font-weight:600;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 11px;line-height:1.35;overflow-wrap:anywhere;transition:border-color .2s,color .2s,transform .2s var(--ease)}
+.crv-chip:hover{border-color:var(--orange);color:var(--orange-d);transform:translateY(-1px)}
+.crv-chip.big{font-size:13.5px;padding:6px 13px;background:var(--panel);border-color:transparent}.alt .crv-chip.big{background:#fff}
+.crv-thumbs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:18px}
+.crv-zoom{border:0;padding:0;background:none;cursor:zoom-in;border-radius:12px;overflow:hidden;display:block}
+.crv-zoom img{width:100%;aspect-ratio:1;object-fit:cover;display:block;transition:transform .5s var(--ease)}.crv-zoom:hover img{transform:scale(1.06)}
+.crv-blk{margin-bottom:28px}.crv-blk>p{margin:0}
+.crv-tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.crv-tiles.one{grid-template-columns:1fr}
+.crv-tile{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:10px;row-gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:transform .25s var(--ease),box-shadow .25s,border-color .25s}
+.crv-tile:hover{transform:translateY(-2px);box-shadow:0 14px 28px -20px rgba(0,40,46,.45);border-color:#f2c39d}
+.crv-tt{font-weight:600;font-size:15px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
+.crv-meter{grid-column:1;height:4px;border-radius:9px;background:var(--panel);overflow:hidden}.crv-meter i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#f7b27a,var(--orange))}
+.crv-tile.over .crv-meter i{background:#d2541b}
+.crv-tile .crv-n{grid-row:span 2}
+.crv-n{flex:none;font:600 11.5px Montserrat,sans-serif;color:var(--soft);background:var(--panel);border-radius:999px;padding:2px 8px;align-self:center;white-space:nowrap}.crv-n.over{background:#fde7d5;color:#b54f05}
+.crv-quote{margin:0 0 10px;padding:14px 18px 14px 20px;border-left:3px solid var(--orange);background:linear-gradient(90deg,#fff7f0,#fff);border-radius:0 12px 12px 0;font-family:Merriweather,Georgia,serif;font-size:16.5px;line-height:1.6;display:flex;gap:12px;justify-content:space-between;align-items:flex-start;transition:background .25s}
+.crv-quote:hover{background:linear-gradient(90deg,#ffefe2,#fff)}
+.crv-path{font:600 15px Montserrat,sans-serif;color:var(--soft)}.crv-path b{color:var(--green)}
+.crv-links{display:flex;flex-wrap:wrap;gap:8px}
+.crv-sl{display:inline-flex;align-items:center;gap:8px;font:600 14px Montserrat,sans-serif;color:var(--green) !important;text-decoration:none;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px 9px 14px;transition:all .25s var(--ease)}
+.crv-sl i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--panel);transition:transform .25s var(--ease),background .25s}
+a.crv-sl:hover{border-color:var(--green);transform:translateY(-2px)}a.crv-sl:hover i{transform:translateX(3px);background:var(--orange);color:#fff}
+.crv-ih{font-family:Montserrat,sans-serif !important;font-weight:800 !important;font-size:clamp(24px,2.6vw,32px) !important;color:var(--orange) !important;letter-spacing:-.015em;line-height:1.15 !important}
+.crv-dropcap{font-family:Merriweather,Georgia,serif;font-size:17.5px;line-height:1.75}
+.crv-dropcap::first-letter{float:left;font:800 58px/.86 Montserrat,sans-serif;color:var(--orange);margin:6px 10px 0 0}
+.crv-visual{padding:14px 16px;border-radius:12px;background:var(--panel);color:var(--soft);font-size:15px}
+.crv-dest{display:flex;align-items:center;justify-content:space-between;gap:14px;text-decoration:none;background:var(--green);color:#fff !important;border-radius:14px;padding:14px 18px;transition:transform .25s var(--ease),box-shadow .25s}
+.crv-dest b{display:block;font:700 15px Montserrat,sans-serif;overflow-wrap:anywhere}.crv-dest small{display:block;color:#a9c9cd;font-size:13px;overflow-wrap:anywhere}
+.crv-dest i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--orange);transition:transform .25s var(--ease)}
+.crv-dest:hover{transform:translateY(-2px);box-shadow:0 18px 30px -18px rgba(0,72,81,.7)}.crv-dest:hover i{transform:translateX(4px)}
+.crv-note{display:flex;gap:14px;margin-top:6px;padding:16px 18px;border-radius:14px;background:linear-gradient(135deg,#fff6ee,#fffaf5);border:1px solid #f6dcc5}
+.crv-note p{margin:0;font-size:14.5px;color:#6d4219}.crv-note .crv-lbl{color:#b0631f;margin-bottom:4px}
+.crv-note-ic{flex:none;width:30px;height:30px;border-radius:50%;background:var(--orange);color:#fff;display:grid;place-items:center;font-size:14px}
+.crv-tags{color:#1d6fb8;font-weight:600}
 .crv-empty{color:var(--soft);font-style:italic}
-.crv-sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
-.crv-set{background:#fff;border-radius:14px;padding:18px;border:1px solid var(--line)}.crv-set.warm .crv-bar i{background:#9595D2}
+/* targeting */
+.crv-sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.crv-set,.crv-stat,.crv-box{background:#fff;border-radius:18px;padding:22px;border:1px solid var(--line);transition:transform .3s var(--ease),box-shadow .3s}
+.crv-set:hover,.crv-stat:hover,.crv-box:hover{transform:translateY(-3px);box-shadow:0 22px 40px -28px rgba(0,40,46,.5)}
+.crv-set.warm .crv-bar i{background:linear-gradient(90deg,#b9b9e6,var(--lav))}
 .crv-top2{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.crv-tag{font:700 12px Montserrat,sans-serif;color:var(--soft);text-transform:uppercase;letter-spacing:.06em}
-.crv-big{font:700 30px Montserrat,sans-serif;color:var(--green)}
-.crv-bar{height:8px;border-radius:99px;background:var(--panel);margin:12px 0;overflow:hidden}.crv-bar i{display:block;height:100%;background:var(--orange);border-radius:99px}
-.crv-set p{margin:0 0 8px;font-size:15px}
-.crv-money{display:flex;flex-wrap:wrap;gap:8px}.crv-money span{font:600 13px Montserrat,sans-serif;background:var(--panel);border-radius:8px;padding:4px 10px}
-.crv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
-.crv-stat,.crv-box{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid var(--line)}.crv-stat p{margin:0}
-.crv-aud{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px}.crv-box.wide{grid-column:1/-1}
-.crv-tl{list-style:none;margin:0;padding:0;border-left:3px solid var(--orange)}
-.crv-tl li{display:grid;grid-template-columns:140px 1fr;gap:16px;padding:10px 0 10px 18px;position:relative}
-.crv-tl li::before{content:"";position:absolute;left:-8px;top:17px;width:13px;height:13px;border-radius:50%;background:#fff;border:3px solid var(--orange)}
-.crv-tl b{font-family:Montserrat,sans-serif}
-.crv-needhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.crv-needhead h2{margin:0}
-.crv-due{font:700 14px Montserrat,sans-serif;background:var(--orange);color:#fff;border-radius:999px;padding:6px 14px}
-.crv-need{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
-.crv-need li{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid var(--line)}.crv-need b{display:block;font-family:Montserrat,sans-serif}.crv-need span{font-size:14.5px;color:var(--soft)}
-.crv-foot{background:var(--green);color:var(--light);font-size:14px}.crv-foot .crv-wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}.crv-foot span{flex:1 1 300px}.crv-foot a{color:#fff;font-weight:600}
+.crv-tag{font:700 11.5px Montserrat,sans-serif;color:var(--soft);text-transform:uppercase;letter-spacing:.12em}
+.crv-set h3{margin-top:4px}
+.crv-big{font:800 44px/1 Montserrat,sans-serif;color:var(--green);letter-spacing:-.03em}.crv-big small{font-size:22px;margin-left:2px;color:var(--soft)}
+.crv-bar{height:8px;border-radius:99px;background:var(--panel);margin:16px 0;overflow:hidden}.crv-bar i{display:block;height:100%;width:var(--w);background:linear-gradient(90deg,#f7b27a,var(--orange));border-radius:99px;transition:width 1.1s var(--ease) .15s}
+.crv-anim .crv-set:not(.in) .crv-bar i{width:0}
+.crv-set p{margin:0 0 10px;font-size:15px;color:var(--soft)}
+.crv-money{display:flex;flex-wrap:wrap;gap:8px}.crv-money span{font:600 13px Montserrat,sans-serif;background:var(--panel);border-radius:10px;padding:6px 11px}
+.crv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}.crv-stat p{margin:0;font-size:15px}
+.crv-aud{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px}.crv-box.wide{grid-column:1/-1}
+/* timeline */
+.crv-tl{list-style:none;margin:0;padding:0;position:relative;counter-reset:t}
+.crv-tl::before{content:"";position:absolute;left:7px;top:8px;bottom:8px;width:2px;background:linear-gradient(var(--orange),#f6c9a5)}
+.crv-tl li{display:grid;grid-template-columns:180px 1fr;gap:18px;padding:14px 0 14px 38px;position:relative;border-radius:12px;transition:background .25s}
+.crv-tl li:hover{background:var(--panel)}
+.crv-tl li::before{content:"";position:absolute;left:0;top:19px;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--orange);transition:transform .3s var(--ease),background .3s}
+.crv-tl li:hover::before{transform:scale(1.25);background:var(--orange)}
+.crv-tl b{font-family:Montserrat,sans-serif;color:var(--green)}
+/* needed */
+.crv-needhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.crv-needhead .crv-sechead{margin-bottom:24px}
+.crv-due{font:700 13.5px Montserrat,sans-serif;background:var(--orange);color:#fff;border-radius:999px;padding:8px 16px;margin-top:10px;box-shadow:0 10px 24px -12px rgba(232,119,34,.8)}
+.crv-need{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.crv-need li{display:flex;gap:14px;background:#fff;border-radius:16px;padding:18px;border:1px solid var(--line);transition:transform .3s var(--ease),box-shadow .3s,border-color .3s}
+.crv-need li:hover{transform:translateY(-3px);box-shadow:0 20px 36px -26px rgba(0,40,46,.5);border-color:#f2c39d}
+.crv-chk{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 13px Montserrat,sans-serif;color:var(--orange);border:2px solid var(--orange)}
+.crv-need b{display:block;font-family:Montserrat,sans-serif;margin-bottom:2px}.crv-need span{font-size:14.5px;color:var(--soft)}
+/* footer */
+.crv-foot{background:var(--green-d);color:#a9c4c8;font-size:14px;padding-top:36px;padding-bottom:36px}.crv-foot .crv-wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:center}.crv-foot span:not(.crv-flogo){flex:1 1 260px}.crv-foot a{color:#fff;font-weight:600;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.3)}.crv-foot a:hover{border-color:var(--orange)}
+.crv-flogo{font:800 18px Montserrat,sans-serif;color:#fff}.crv-flogo em{font-style:normal;font-weight:500;color:var(--orange)}
+/* scroll reveal (only on the client page: .crv-anim) */
+.crv-anim .crv-rv{opacity:0;transform:translateY(22px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.crv-anim .crv-rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.crv-anim .crv-rv{opacity:1;transform:none;transition:none}.crv-arc,.crv-status i{animation:none}}
 /* previews */
-.crv-pvnote{color:var(--soft);margin:-8px 0 22px;max-width:70ch}
-.crv-pvitem{margin-bottom:34px}.crv-pvlbl{display:flex;align-items:center;gap:10px;margin-bottom:12px}.crv-pvlbl b{font-family:Merriweather,Georgia,serif;font-size:17px}
-.crv-pvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,380px));gap:22px;align-items:start}
-.crv-pvgrid figure{margin:0}.crv-pvgrid figcaption{font:600 12.5px Montserrat,sans-serif;color:var(--soft);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
+.crv-pvitem{margin-bottom:46px}.crv-pvlbl{display:flex;align-items:center;gap:12px;margin-bottom:16px}.crv-pvlbl b{font-family:Merriweather,Georgia,serif;font-size:19px}
+.crv-pvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,380px));gap:26px;align-items:start}
+.crv-fig{margin:0;cursor:zoom-in;outline:none}
+.crv-fig figcaption{font:700 11.5px Montserrat,sans-serif;color:var(--soft);margin:0 0 10px;text-transform:uppercase;letter-spacing:.12em;display:flex;align-items:center;gap:8px}
+.crv-fig figcaption::before{content:"";width:18px;height:2px;background:var(--orange)}
+.crv-device{border-radius:18px;padding:10px;background:linear-gradient(160deg,#f4f6f8,#e9edf1);box-shadow:inset 0 0 0 1px #e1e6ea;transition:transform .35s var(--ease),box-shadow .35s}
+.crv-fig:hover .crv-device,.crv-fig:focus .crv-device{transform:translateY(-5px) rotate(-.4deg);box-shadow:inset 0 0 0 1px #e1e6ea,0 30px 50px -30px rgba(0,40,46,.55)}
+.crv-pvband .crv-device .crv-pv{box-shadow:none}
+.crv-lb{position:fixed;inset:0;z-index:100;background:rgba(0,30,34,.78);backdrop-filter:blur(6px);display:grid;place-items:center;padding:30px;animation:crvFade .25s ease;cursor:zoom-out}
+.crv-lb>div{max-width:min(560px,92vw);max-height:90vh;overflow:auto;animation:crvPop .35s var(--ease)}.crv-lb img{max-width:92vw;max-height:88vh;border-radius:14px;display:block}
+.crv-lb .crv-device{transform:none !important}
+@keyframes crvFade{from{opacity:0}}@keyframes crvPop{from{opacity:0;transform:scale(.94) translateY(10px)}}
 .crv-pv{background:#fff;border:1px solid #dadde1;border-radius:12px;overflow:hidden;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1c1e21;box-shadow:0 10px 30px -22px rgba(0,0,0,.45)}
 .crv-pvh{display:flex;gap:9px;align-items:center;padding:11px 12px}.crv-pvh b{display:block;font-size:14px;line-height:1.2}.crv-pvh small{display:flex;align-items:center;gap:4px;color:#65676b;font-size:12.5px}
 .crv-with{font-weight:400;color:#65676b}
@@ -352,8 +431,8 @@ const css = `
 .crv-ggd{margin:4px 0 0;color:#4d5156;font-size:14px;line-height:1.58}
 .crv-ggsl{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px}.crv .crv-ggsl a{color:#1a0dab;font-size:14px;text-decoration:none}
 .crv-ggco{margin:6px 0 0;color:#4d5156;font-size:13px}
-@media (max-width:720px){.crv-adbody{grid-template-columns:1fr}.crv-tl li{grid-template-columns:1fr;gap:2px}.crv-pvgrid{grid-template-columns:1fr}}
+@media (max-width:820px){.crv-ad{grid-template-columns:1fr}.crv-adside{position:static}.crv-big-n{font-size:60px}.crv-tl li{grid-template-columns:1fr;gap:2px}.crv-pvgrid{grid-template-columns:1fr}.crv-sechead{gap:12px}}
 `;
 
-window.CRV = {NETS, LIMITS, css, kicker, kindLabel, header, content, previews, preview, placements, footer, limitFor, counts, contentItem, esc, safeUrl};
+window.CRV = {NETS, LIMITS, css, kicker, kindLabel, header, content, previews, preview, placements, footer, limitFor, counts, contentItem, esc, safeUrl, tile};
 })();

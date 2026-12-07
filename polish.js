@@ -132,6 +132,23 @@ body.os-sec-social #adsStage .os-create{background:linear-gradient(135deg,#FFF5F
 .eds-mh{font:700 12px var(--ui,Inter,sans-serif);letter-spacing:.1em;text-transform:uppercase;color:#8a949c;margin:20px 0 4px}
 .eds-adnet{padding:8px 0;border-top:1px solid #EEF0F2}.eds-adf[hidden]{display:none}
 
+/* Google Ads and Social: hover and press feedback on the bars and cards */
+#adsStage .os-nets button{transition:background .2s,border-color .2s,color .2s,transform .18s cubic-bezier(.2,.8,.2,1)}
+#adsStage .os-nets button:hover:not(.on){border-color:#c9d1d7;transform:translateY(-1px)}#adsStage .os-nets button:active{transform:scale(.96)}
+#adsStage .os-create{position:relative;overflow:hidden;transition:box-shadow .3s,transform .3s cubic-bezier(.2,.8,.2,1)}
+#adsStage .os-create::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.7) 50%,transparent 70%);transform:translateX(-100%);transition:transform .9s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+#adsStage .os-create:hover::after{transform:translateX(100%)}
+#adsStage .os-create:hover{box-shadow:0 18px 36px -30px rgba(232,119,34,.8)}
+html body:not(#_p1):not(#_p2):not(#_p3) #adsStage .os-create .os-btn[data-create]{background:#E87722 !important;border-color:#E87722 !important;color:#fff !important}
+html body:not(#_p1):not(#_p2):not(#_p3) #adsStage .os-create .os-btn[data-create]:hover{background:#d96a15 !important}
+#adsStage .os-create [data-create]{transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .2s}
+#adsStage .os-create [data-create]:hover{transform:translateY(-1px);box-shadow:0 10px 22px -12px rgba(232,119,34,.9)}
+#adsStage .os-create [data-create]:active{transform:scale(.96)}
+#adsStage .os-waitl button{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s,border-color .3s}
+#adsStage .os-waitl button:hover{transform:translateY(-2px);border-color:#C2477B;box-shadow:0 16px 30px -24px rgba(194,71,123,.7)}
+#adsStage .os-acct,#adsStage .os-soc{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s,border-color .3s}
+#adsStage .os-acct:active,#adsStage .os-soc:active{transform:scale(.99)}
+
 `;
 const st = document.createElement('style'); st.id = 'polishCss'; st.textContent = css;
 (document.body || document.documentElement).appendChild(st);
