@@ -526,6 +526,17 @@ body.rp-fs-on{overflow:hidden;}
 .rp-ft-d{white-space:pre-wrap}.rp-ft-d + .rp-ft-d{margin-top:6px}
 .rp-ft-d span{display:block;font-size:11.5px;font-weight:600;color:#8a939c;margin-bottom:1px}
 .rp-ft-none{color:#b0b6bc}
+.rp-ft-given{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:#eef6f1;color:#1a7f4b;font-size:12px;font-weight:600;white-space:nowrap}
+.rp-ft-cm{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-weight:600;font-size:10.5px;color:#c96a00;margin-top:2px}
+.rp-ft-off,.rp-ft-t td[data-off]{opacity:.45}
+.rp-ft-t td[data-off]{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(0,0,0,.025) 8px 16px) !important}
+.rp-ft-act{width:1%;white-space:nowrap;text-align:right}
+.rp-ft-hide{border:1px solid #e3e6ea;background:#fff;border-radius:999px;padding:4px 11px;font:600 12px inherit;font-family:inherit;color:#5b6873;cursor:pointer;opacity:.35;transition:all .18s}
+.rp-ft-t tr:hover .rp-ft-hide,.rp-ft-hide:focus-visible,.rp-ft-t tr.hid .rp-ft-hide{opacity:1}
+.rp-ft-hide:hover{background:#fdecea;border-color:#f3c3bd;color:#c0392b}.rp-ft-t tr.hid .rp-ft-hide:hover{background:#e7f6ee;border-color:#bfe5cf;color:#1a7f4b}
+.rp-ft-t tr.hid td{opacity:.65}
+.rp-ft-t tr.bye td{opacity:0;transition:opacity .2s}
+.rp-ft-bar{display:flex;justify-content:flex-end;margin:-6px 0 -6px}
 .rp-ft-empty{border:1px dashed #dfe3e7;border-radius:14px;padding:28px;text-align:center;color:#6b7580;font-size:14px}
 .rp-fx-row{position:relative;flex:none;transition:opacity .25s,transform .25s}
 .rp-fx-row .rp-fx-card{width:100%}
@@ -878,7 +889,7 @@ button.rp-lead{cursor:pointer;} button.rp-lead:hover{border-color:#b8c2cc;}
 .rp-fx-empty{padding:40px 16px;text-align:center;color:var(--a-ink3);border:1px dashed var(--a-line);border-radius:14px;font-size:13px;}
 .rp-fx-empty b{display:block;color:var(--a-ink);font-size:14.5px;margin-bottom:4px;}
 .rp-fx-share{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--a-wash,#f4f6f8);font-size:12.5px;line-height:1.5;color:var(--a-ink2);cursor:pointer;}
-.rp-fx-share input{margin-top:3px;}
+.rp-fx-share input{margin-top:3px;width:auto !important;flex:none;height:auto !important;padding:0 !important}
 .rp-fx-share b{color:var(--a-ink);}
 .rp-fx-dhead{display:flex;gap:14px;align-items:center;margin-bottom:12px;}
 .rp-fx-dname{font:600 18px var(--display,Poppins,Inter,sans-serif);color:var(--a-ink);overflow-wrap:anywhere;}
@@ -3610,10 +3621,16 @@ const ftDetails = r => {
   });
   return out;
 };
-W.forms_table = {g: 'conv', t: 'Form submissions table', d: 'The same four numbers as the Form inbox, then one simple table of every submission: date, name, email, phone, form and what they sent. Nothing to click through, easy to read for anyone.', size: 'xl', needs: ['formsc'],
+/* Columns of the table, and what the client sees in each: everything, a short note ("1 message", "✓ Given"), or nothing. */
+const FT_COLS = [['date', 'Date', false], ['name', 'Name', true], ['email', 'Email', true], ['phone', 'Phone', true], ['form', 'Form', false], ['det', 'What they sent', true]];
+const FT_MODES = {full: 'Show everything', short: 'Short note', hide: 'Hidden'};
+const ftMode = (w, k) => { const m = w && w.cfg && w.cfg.cols && w.cfg.cols[k]; const col = FT_COLS.find(c => c[0] === k); return m === 'hide' || (m === 'short' && col && col[2]) ? m : 'full'; };
+W.forms_table = {g: 'conv', t: 'Form submissions table', d: 'The same four numbers as the Form inbox, then one simple table of every submission: date, name, email, phone, form and what they sent. Nothing to click through, easy to read for anyone. Pick what the client sees in each column, and hide any submission.', size: 'xl', needs: ['formsc'],
 render(h, ctx, w, D){
   const F = D.formsc || {}, M = formsModel(ctx, F, {}), det = !!M.details, cur = M.cur.slice().sort((a, b) => a.t < b.t ? 1 : -1);
-  const people = det ? new Set(cur.map(r => String(r.email || r.name || '').toLowerCase()).filter(Boolean)).size : 0;
+  const team = !!ctx.team, canHide = !!ctx.hideForm;
+  let hidRows = (M.hiddenRows || []).slice().sort((a, b) => a.t < b.t ? 1 : -1), showHid = false;
+  const people = det ? new Set(cur.map(r => String(psWho(r).email || psWho(r).name || '').toLowerCase()).filter(Boolean)).size : 0;
   const forms = M.count(cur, 'form'), latest = cur[0];
   const tiles = [kpiTile('Submissions', fmt(cur.length), esc(ctx.R.label || ''), {d: delta(cur.length, M.prev.length, M.hasPrev), icon: glyph('table', 18, '#0f7a58')}),
     det ? kpiTile('People', fmt(people), people && people < cur.length ? fmt(cur.length - people) + ' sent more than once' : 'different senders', {icon: glyph('users', 18, '#2a78d6')})
@@ -3621,24 +3638,47 @@ render(h, ctx, w, D){
     kpiTile('Top form', esc((forms[0] || {k: '—'}).k), 'most used', {icon: glyph('page', 18, '#c96a00')}),
     kpiTile('Latest', latest ? esc(fxAgo(latest.t)) : '—', latest ? esc(fsWhen(latest)) : 'none in this period', {icon: glyph('cal', 18, '#6250d6')})];
   const formCol = k => FS_FORM[Math.max(0, M.forms.indexOf(k)) % FS_FORM.length];
-  const det1 = r => { const d = ftDetails(r); return d.length ? d.map(x => '<div class="rp-ft-d">' + (x[0] ? '<span>' + esc(x[0]) + '</span>' : '') + esc(x[1]) + '</div>').join('') : '<span class="rp-ft-none">—</span>'; };
-  const when = r => { const t = String(r.t || ''); return '<b>' + esc(prettyDate(fsDay(r))) + '</b>' + (t.length > 10 ? '<small>' + esc(t.slice(11, 16)) + '</small>' : ''); };
-  const formTag = r => '<span class="rp-ft-form" style="--c:' + formCol(r.form) + '">' + esc(r.form || '—') + '</span>';
-  const head = det ? ['Date', 'Name', 'Email', 'Phone', 'Form', 'What they sent'] : ['Date', 'Form', 'Page', 'Details'];
-  const row = r => det
-    ? '<tr><td class="rp-ft-when">' + when(r) + '</td><td class="rp-ft-name">' + esc(r.name || '—') + (r.company ? '<small>' + esc(r.company) + '</small>' : '') + '</td>' +
-      '<td class="rp-ft-em">' + (r.email ? '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : '—') + '</td>' +
-      '<td class="rp-ft-ph">' + (r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">' + esc(r.phone) + '</a>' : '—') + '</td>' +
-      '<td>' + formTag(r) + '</td><td class="rp-ft-det">' + det1(r) + '</td></tr>'
-    : '<tr><td class="rp-ft-when">' + when(r) + '</td><td>' + formTag(r) + '</td><td>' + (r.page ? '<span class="aiv-page">' + esc(r.page) + '</span>' : '—') + '</td>' +
-      '<td class="rp-ft-det">' + (Object.keys(r._f || fxFacetsOf(r)).map(k => '<div class="rp-ft-d"><span>' + esc(k) + '</span>' + esc((r._f || fxFacetsOf(r))[k]) + '</div>').join('') || '<span class="rp-ft-none">—</span>') + '</td></tr>';
-  h.innerHTML = '<div class="rp-ft">' +
-    '<div class="rp-kpis">' + tiles.join('') + '</div>' +
-    (cur.length ? '<div class="rp-ft-wrap"' + (w && w.h ? ' style="max-height:' + Math.max(260, w.h - 330) + 'px"' : '') + '><table class="rp-ft-t"><thead><tr>' + head.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + cur.map(row).join('') + '</tbody></table></div>'
-      : '<div class="rp-ft-empty">No form submissions in ' + esc((ctx.R.label || 'this period').toLowerCase()) + '.</div>') +
-    '<p class="aiv-foot">' + fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') + ', ' + esc(ctx.R.text || '') + ', newest first. ' +
-    (ctx.team ? 'Names and contact details are for the team; a client’s link shows them only when “Show who sent each form” is on in this widget’s Share, or “Let the client click into form submissions” in the client report.' : det ? 'Contact details are shared on this report by EDGE Marketing.' : 'Names and contact details aren’t shown on this report.') + '</p></div>';
-  fxShareBox(h.querySelector('.rp-ft'), ctx, w);
+  /* The team sees every column in full (with a note of what the client sees); a client sees what was picked. Without shared contact details there are no names to show. */
+  const cols = FT_COLS.filter(c => team || (ftMode(w, c[0]) !== 'hide' && (det || !/^(name|email|phone)$/.test(c[0]))));
+  const mode = k => team ? 'full' : ftMode(w, k);
+  const given = v => v ? '<span class="rp-ft-given">✓ Given</span>' : '<span class="rp-ft-none">—</span>';
+  const facets = r => { const f = r._f || (r._f = fxFacetsOf(r)); return Object.keys(f).map(k => [k, f[k]]); };
+  const cell = (k, r) => {
+    const m = mode(k), who = psWho(r);
+    if (k === 'date'){ const t = String(r.t || ''); return '<td class="rp-ft-when"><b>' + esc(prettyDate(fsDay(r))) + '</b>' + (t.length > 10 ? '<small>' + esc(t.slice(11, 16)) + '</small>' : '') + '</td>'; }
+    if (k === 'form') return '<td><span class="rp-ft-form" style="--c:' + formCol(r.form) + '">' + esc(r.form || '—') + '</span></td>';
+    if (k === 'name') return '<td class="rp-ft-name">' + (m === 'short' ? given(who.name) : esc(who.name || '—') + (who.company ? '<small>' + esc(who.company) + '</small>' : '')) + '</td>';
+    if (k === 'email') return '<td class="rp-ft-em">' + (m === 'short' ? given(who.email) : who.email ? '<a href="mailto:' + esc(who.email) + '">' + esc(who.email) + '</a>' : '—') + '</td>';
+    if (k === 'phone') return '<td class="rp-ft-ph">' + (m === 'short' ? given(who.phone) : who.phone ? '<a href="tel:' + esc(String(who.phone).replace(/[^\d+]/g, '')) + '">' + esc(who.phone) + '</a>' : '—') + '</td>';
+    const d = det ? ftDetails(r) : facets(r);
+    if (m === 'short') return '<td class="rp-ft-det"><span class="rp-ft-given">' + (!d.length ? '—' : d.length === 1 && !d[0][0] ? '1 message' : fmt(d.length) + ' answer' + (d.length === 1 ? '' : 's')) + '</span></td>';
+    return '<td class="rp-ft-det">' + (d.length ? d.map(x => '<div class="rp-ft-d">' + (x[0] ? '<span>' + esc(x[0]) + '</span>' : '') + esc(x[1]) + '</div>').join('') : '<span class="rp-ft-none">—</span>') + '</td>';
+  };
+  const headOf = c => { const m = ftMode(w, c[0]); return '<th' + (team && m === 'hide' ? ' class="rp-ft-off"' : '') + '>' + esc(c[1]) + (team && m !== 'full' ? '<em class="rp-ft-cm" title="What the client sees in this column">Client: ' + (m === 'hide' ? 'hidden' : 'short note') + '</em>' : '') + '</th>'; };
+  const draw = () => {
+    const list = showHid ? hidRows : cur;
+    const body = list.map(r => '<tr' + (showHid ? ' class="hid"' : '') + '>' + cols.map(c => team && ftMode(w, c[0]) === 'hide' ? cell(c[0], r).replace('<td', '<td data-off="1"') : cell(c[0], r)).join('') +
+      (canHide ? '<td class="rp-ft-act"><button type="button" class="rp-ft-hide" data-k="' + esc(fxKeyOf(r)) + '" title="' + (showHid ? 'Show this submission again on every report and link' : 'Hide this submission from every report and link (spam, tests)') + '">' + (showHid ? '↺ Show again' : '× Hide') + '</button></td>' : '') + '</tr>').join('');
+    h.innerHTML = '<div class="rp-ft">' +
+      '<div class="rp-kpis">' + tiles.join('') + '</div>' +
+      (canHide && (hidRows.length || showHid) ? '<div class="rp-ft-bar"><button type="button" class="rp-fx-hidt' + (showHid ? ' on' : '') + '" data-hidt>' + (showHid ? '← Back to the table' : fmt(hidRows.length) + ' hidden · show') + '</button></div>' : '') +
+      (list.length ? '<div class="rp-ft-wrap"' + (w && w.h ? ' style="max-height:' + Math.max(260, w.h - 330) + 'px"' : '') + '><table class="rp-ft-t"><thead><tr>' + cols.map(headOf).join('') + (canHide ? '<th class="rp-ft-act"></th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table></div>'
+        : '<div class="rp-ft-empty">' + (showHid ? 'Nothing hidden in ' : 'No form submissions in ') + esc((ctx.R.label || 'this period').toLowerCase()) + '.</div>') +
+      '<p class="aiv-foot">' + fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') + ', ' + esc(ctx.R.text || '') + ', newest first. ' +
+      (team ? 'You see every column in full; “Client:” marks what the client sees (pick it under Columns in the Selected panel). Names and contact details reach a client’s link only when “Show who sent each form” is on in this widget’s Share, or “Let the client click into form submissions” in the client report.' : det ? 'Contact details are shared on this report by EDGE Marketing.' : 'Names and contact details aren’t shown on this report.') + '</p></div>';
+    fxShareBox(h.querySelector('.rp-ft'), ctx, w);
+    const t = h.querySelector('[data-hidt]'); if (t) t.addEventListener('click', () => { showHid = !showHid; draw(); });
+    h.querySelectorAll('.rp-ft-hide').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.k, src = showHid ? hidRows : cur, r = src.find(x => fxKeyOf(x) === k); if (!r) return;
+      const tr = b.closest('tr'); if (tr) tr.classList.add('bye');
+      setTimeout(() => {
+        if (showHid){ ctx.hideForm(r, false); hidRows = hidRows.filter(x => x !== r); cur.push(r); cur.sort((a, b2) => a.t < b2.t ? 1 : -1); if (!hidRows.length) showHid = false; }
+        else { ctx.hideForm(r, true); cur.splice(cur.indexOf(r), 1); hidRows.unshift(r); }
+        draw();
+      }, 220);
+    }));
+  };
+  draw();
 }};
 W.forms_catalog = {g: 'conv', t: 'Forms on this site', d: 'Every form on the website and in Easyleads that has had a submission: the platform it runs on (WordPress, Concrete or Easyleads), how many pages it sits on and which, and how many submissions it got this period and all time.', size: 'xl', needs: ['people'],
   render(h, ctx, w, D){
@@ -6796,7 +6836,7 @@ async function regenerate(v, c){
 window.EdgeReportsApp = {
   /* leaving Reporting: no report tab stays active (and keeps drawing) under another pillar */
   leave: () => { if (activeTab) show(null); },
-  W, G, metaOf, logo, glyph, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
+  W, G, metaOf, logo, glyph, FT_COLS, FT_MODES, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
   persistClient: c => { persist(c, 'client'); autoPublish(c); },
   persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
   share: (v, c) => share(v, c), regenerate: (v, c) => regenerate(v, c), openTemplates: c => openTemplates(c), brandPanel: (host, o) => brandPanel(host, o), datePanel: (host, c, R) => datePanel(host, c, R),

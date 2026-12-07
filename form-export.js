@@ -252,6 +252,8 @@ async function concrete() {
     .map(function (a) { return {id: (a.getAttribute('href').match(/\/results\/(\d+)\/?$/) || [])[1], name: a.textContent.trim().replace(/\s+/g, ' ')}; })
     .filter(function (x, i, a) { return x.id && x.name && a.findIndex(function (y) { return y.id === x.id; }) === i; });
   for (var k = 0; k < ff.length; k++) {
+    /* Formidable exports the form last opened in this session, whatever id the export link names: open its results first. */
+    await html(P + '/dashboard/formidable/results/' + ff[k].id);
     var rws = parseCSV(await get(P + '/dashboard/formidable/results/export/' + ff[k].id).then(function (r) { return r.ok ? r.text() : ''; }));
     if (rws.length < 2) { line('Formidable · ' + ff[k].name + ': 0'); continue; }
     var h2 = rws[0].map(function (h) { return h.trim(); }), jId = h2.indexOf('ID'), jDate = h2.indexOf('DateAdded'), jUrl = h2.indexOf('PageURL');

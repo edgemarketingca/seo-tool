@@ -141,6 +141,8 @@
   function skip(form) {
     if (!form || form.tagName !== 'FORM') return true;
     var a = (form.getAttribute('action') || '') + ' ' + form.className + ' ' + form.id;
+    /* Concrete's own editing panels and dialogs (a signed-in editor changing the page) are never visitor submissions. */
+    if (form.closest('.ccm-ui, .ui-dialog, #ccm-toolbar, .ccm-panel, [id^="ccm-panel"], .ccm-dashboard-page-container') || /\bccm-edit-mode\b/.test(document.documentElement.className + ' ' + document.body.className)) return true;
     return /search|login|wp-comments-post|commentform|woocommerce|cart|checkout|lost-?password|register|subscribe-?search/i.test(a) || !!form.querySelector('[type=password]');
   }
   document.addEventListener('submit', function (ev) {
