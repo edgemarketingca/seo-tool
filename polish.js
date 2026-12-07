@@ -98,6 +98,40 @@ ${X} .ws-lower{align-items:start !important}
 ${X} #tipsBox.pl-fold > header, ${X} #compWrap.pl-fold > h4{min-height:62px;display:flex !important;flex-direction:column;justify-content:center;margin:0 !important;box-sizing:border-box}
 ${X} #tipsBox.pl-fold > header h3{margin:0 !important}
 ${X} #compWrap.pl-fold > h4{flex-direction:row;align-items:center;justify-content:flex-start;padding:0 44px 0 18px !important}
+/* ---------- Social pillar (door 5 on Home; Live SERP is a tool inside SEO now) ---------- */
+html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .os-sub-b[data-sub="serp"]{display:inline-flex !important}
+html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2).eu-serp #osSub{display:flex !important}
+html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .osh-t.social{order:5;--acc:#c2477b;--acc-1:#fbeef3;--glow:#f59ac0;animation-delay:.28s}
+html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .osh-t.social .osh-k{font-size:0 !important}html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .osh-t.social .osh-k::after{content:"05";font-size:56px}
+html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .osh-t.social .osh-th small{font-size:0 !important}html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2) .osh-t.social .osh-th small::after{content:"SOCIAL";font-size:11px}
+.osh-t.social{background:linear-gradient(135deg,#FFF8FB,#FBEEF3)}
+.osh-socnets{display:flex;gap:8px;margin:16px 0 4px}
+.osh-socnets .os-chi{box-shadow:0 0 0 3px #fff,0 6px 14px -8px rgba(0,0,0,.35);border-radius:50%}
+.osh-soc .osh-foot{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font:600 12.5px var(--ui,Inter,sans-serif);color:#6b7680}
+body.os-sec-social{--pillar:#9C2F5E;--pillar-2:#C2477B;--pillar-wash:#FBEEF3}
+html body.os-on:not(.report-mode):not(.embed-mode).os-sec-social{--c-accent:#B03C6E;--c-accent-hi:#C2477B;--c-accent-deep:#7E2450;--c-accent-wash:#FBEEF3;--c-accent-ring:rgba(176,60,110,.18);--brand:#B03C6E;--brand-hi:#C2477B;--brand-deep:#7E2450;--brand-wash:#FBEEF3}
+html body.os-on.eds:not(.report-mode):not(.embed-mode):not(#_eds):not(#_eds2).os-sec-social{--acc:#c2477b;--acc-6:#a8365f;--acc-1:#fbeef3;--acc-ring:rgba(194,71,123,.18);--glow:#f59ac0;--motif:repeating-linear-gradient(115deg,transparent 0 46px,rgba(245,154,192,.10) 46px 48px)}
+.eu-portal.eu-social{--glow:#f59ac0}
+#adsStage .os-soc-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-2px 0 10px}
+#adsStage .os-soc-paid{font:600 11.5px var(--ui,Inter,sans-serif);color:#a8365f;background:#fbeef3;border-radius:999px;padding:3px 9px}.eu-chip.eu-social{--c:#f59ac0}
+.os-icpair .os-chi + .os-chi{margin-left:-8px}
+/* network filter, the Create bar, clients waiting for a first read */
+#adsStage .os-nets{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 0}
+#adsStage .os-nets button{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border:1px solid #E3E6EA;border-radius:999px;background:#fff;font:600 13px var(--ui,Inter,sans-serif);color:#3b4650;cursor:pointer}
+#adsStage .os-nets button i{font-style:normal;font-size:11.5px;color:#8a949c;background:#F3F5F7;border-radius:999px;padding:1px 7px}
+#adsStage .os-nets button.on{background:#1E2A32;border-color:#1E2A32;color:#fff}#adsStage .os-nets button.on i{background:rgba(255,255,255,.16);color:#fff}
+#adsStage .os-create{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 0;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,#FFF7F0,#FFFFFF);border:1px solid #F3E2D3}
+body.os-sec-social #adsStage .os-create{background:linear-gradient(135deg,#FFF5F9,#fff);border-color:#F2D9E4}
+#adsStage .os-create b{display:block;font:700 14.5px var(--display,Inter,sans-serif);color:#1E2A32}
+#adsStage .os-create small{display:block;font:500 12.5px var(--ui,Inter,sans-serif);color:#6b7680;margin-top:2px}
+#adsStage .os-create .os-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#adsStage .os-waitl{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+#adsStage .os-waitl button{display:grid;grid-template-columns:36px 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:12px;border:1px dashed #E0C3D0;border-radius:14px;background:#fff;cursor:pointer}
+#adsStage .os-waitl button .os-logo,#adsStage .os-waitl button img{grid-row:span 2;width:36px;height:36px}
+#adsStage .os-waitl b{font:700 13.5px var(--ui,Inter,sans-serif);color:#1E2A32}#adsStage .os-waitl small{font:500 12px var(--ui,Inter,sans-serif);color:#8a949c}
+.eds-mh{font:700 12px var(--ui,Inter,sans-serif);letter-spacing:.1em;text-transform:uppercase;color:#8a949c;margin:20px 0 4px}
+.eds-adnet{padding:8px 0;border-top:1px solid #EEF0F2}.eds-adf[hidden]{display:none}
+
 `;
 const st = document.createElement('style'); st.id = 'polishCss'; st.textContent = css;
 (document.body || document.documentElement).appendChild(st);
@@ -173,7 +207,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const has = (list, id) => id != null && Array.isArray(list) && list.some(x => x && x.id === id);
 let touched = false;
-['pointerdown', 'keydown', 'wheel'].forEach(k => window.addEventListener(k, () => { touched = true; }, {capture: true, once: true, passive: true}));
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(k => window.addEventListener(k, () => { touched = true; }, {capture: true, once: true, passive: true}));
 
 function apply(w){
   if (!w || !window.EDGE_OS || !window.EDGE) return false;
@@ -227,13 +261,16 @@ function apply(w){
 let pinOff = null;
 function pin(y){
   if (pinOff) pinOff();
+  /* only while you're still on the screen that was put back: moving to another screen lets go */
+  const at = (() => { try{ const w = WHERE.read(); return [w.hub, w.sec, w.mod, w.seoTab, w.reportTab, w.reportHome, w.gbpGrid].join('|'); }catch(e){ return ''; } })();
+  const moved = () => { try{ const w = WHERE.read(); return [w.hub, w.sec, w.mod, w.seoTab, w.reportTab, w.reportHome, w.gbpGrid].join('|') !== at; }catch(e){ return false; } };
   const root = document.documentElement, prev = root.style.overflowAnchor; root.style.overflowAnchor = 'none';
   let still = 0, lastH = root.scrollHeight, iv = 0, ro = null;
-  const fix = () => { if (touched) return stop(); if (Math.abs((window.scrollY || 0) - y) > 4 && root.scrollHeight >= y + innerHeight * 0.5) window.scrollTo({top: y, behavior: 'auto'}); };
+  const fix = () => { if (touched || moved()) return stop(); if (Math.abs((window.scrollY || 0) - y) > 4 && root.scrollHeight >= y + innerHeight * 0.5) window.scrollTo({top: y, behavior: 'auto'}); };
   const stop = () => { clearInterval(iv); if (ro) ro.disconnect(); root.style.overflowAnchor = prev; pinOff = null; };
   try{ ro = new ResizeObserver(fix); ro.observe(document.body); }catch(e){}
   const t0 = Date.now();
-  iv = setInterval(() => { const h = root.scrollHeight; still = h === lastH ? still + 1 : 0; lastH = h; fix(); if (touched || (still >= 12 && Math.abs((window.scrollY || 0) - y) <= 4) || Date.now() - t0 > 12000) stop(); }, 150);
+  iv = setInterval(() => { const h = root.scrollHeight; still = h === lastH ? still + 1 : 0; lastH = h; fix(); if (touched || moved() || (still >= 12 && Math.abs((window.scrollY || 0) - y) <= 4) || Date.now() - t0 > 12000) stop(); }, 150);
   pinOff = stop;
 }
 

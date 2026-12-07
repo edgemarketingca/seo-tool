@@ -63,6 +63,8 @@ const ICON = {
   ads: '<svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h1l4 4V5L6 9H5a2 2 0 0 0-2 2z"/><path d="M15 8a5 5 0 0 1 0 8M18 5a9 9 0 0 1 0 14"/></svg>',
   maint: '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
   report: '<svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>',
+  social: '<svg viewBox="0 0 24 24"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg>',
+  pen: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   clients: '<svg viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>',
   gbp: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-5.33-7-11a7 7 0 0 1 14 0c0 5.67-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   serp: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>',
@@ -118,9 +120,11 @@ window.EDGE_FX = FX;
 const SECTIONS = [
   {k: 'seo', l: 'SEO', ic: ICON.seo, key: '1'},
   {k: 'ads', l: 'Google Ads', ic: ICON.ads, key: '2'},
+  {k: 'social', l: 'Social', ic: ICON.social, key: '5'},
   {k: 'maint', l: 'Web Maintenance', ic: ICON.maint, key: '3'},
   {k: 'report', l: 'Reporting', ic: ICON.report, key: '4'}
 ];
+/* Live SERP is a tool inside SEO, beside the GBP Tracker (it used to be a pillar of its own). */
 const SEO_SUBS = [{k: 'seo', l: 'Clients', ic: ICON.clients}, {k: 'gbp', l: 'GBP Tracker', ic: ICON.gbp}, {k: 'serp', l: 'Live SERP', ic: ICON.serp}];
 let section = 'seo';
 const renders = {};
@@ -133,7 +137,7 @@ function ensureStage(){
   const ref = $('maintStage') || $('seoStage');
   ref.parentNode.insertBefore(st, ref.nextSibling);
   const M = window.EDGE_MODULES || (typeof MODULES !== 'undefined' ? MODULES : null);
-  if (M) M.ads = {rail: 'adsRail', stage: 'adsStage', label: 'Google Ads'};
+  if (M){ M.ads = {rail: 'adsRail', stage: 'adsStage', label: 'Google Ads'}; M.social = {rail: 'adsRail', stage: 'adsStage', label: 'Social'}; }
 }
 
 function buildBar(){
@@ -170,7 +174,7 @@ function paintBar(){
   document.querySelectorAll('.os-sec').forEach(b => { const on = b.dataset.sec === section; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
   const mod = (window.EDGE && EDGE.current && EDGE.current()) || state.seoModule;
   document.querySelectorAll('.os-sub-b').forEach(b => b.classList.toggle('on', b.dataset.sub === mod));
-  ['seo', 'ads', 'maint', 'report'].forEach(k => document.body.classList.toggle('os-sec-' + k, k === section));
+  ['seo', 'ads', 'social', 'maint', 'report'].forEach(k => document.body.classList.toggle('os-sec-' + k, k === section));
   if (section !== 'report'){ document.body.classList.remove('aab-on'); document.body.classList.remove('os-rhome'); leaveReport(); }
   requestAnimationFrame(movePill);
 }
@@ -194,9 +198,8 @@ function go(sec, sub){
   routing = true;
   try{
     if (section === 'seo'){
-      /* Live SERP is its own pillar, so opening SEO without a sub-view never lands on it. */
       const rem = localPref('seoSub');
-      const m = sub || (rem && rem !== 'serp' ? rem : 'seo');
+      const m = sub || rem || 'seo';
       if (sub) localPref('seoSub', sub);
       origGo.call(window.EDGE, ['seo', 'gbp', 'serp'].indexOf(m) > -1 ? m : 'seo');
     } else if (section === 'report'){
@@ -209,7 +212,7 @@ function go(sec, sub){
     }
   } finally { routing = false; }
   paintBar();
-  const stage = section === 'ads' ? $('adsStage') : section === 'maint' ? $('maintStage') : null;
+  const stage = section === 'ads' || section === 'social' ? $('adsStage') : section === 'maint' ? $('maintStage') : null;
   if (stage && !RM()){ stage.classList.remove('os-enter'); void stage.offsetWidth; stage.classList.add('os-enter'); }
 }
 /* Older entry points (hub cards, Alt+1/2/3, "open in Live SERP" buttons) still call EDGE.go(module). */
@@ -217,7 +220,7 @@ function hookRouter(){
   if (!window.EDGE || !origGo) return;
   window.EDGE.go = function (m){
     if (!routing){
-      if (m === 'ads' || m === 'maint') section = m;
+      if (m === 'ads' || m === 'social' || m === 'maint') section = m;
       else if (['seo', 'gbp', 'serp'].indexOf(m) > -1){ section = 'seo'; localPref('seoSub', m); }
     }
     const r = origGo.call(window.EDGE, m);
@@ -233,7 +236,7 @@ function hookRouter(){
    the four pillars as a bento of different shapes, each in its own colour with
    a live miniature of what is inside.
    ====================================================================== */
-const PILLAR = {seo: '#E87721', ads: '#004851', maint: '#5E7A70', report: '#6F6DB5'};
+const PILLAR = {seo: '#E87721', ads: '#004851', maint: '#5E7A70', report: '#6F6DB5', social: '#C2477B'};
 function seoStats(){
   const cs = seoOnly().filter(c => !isArchived(c));
   const d = {top3: 0, top10: 0, beyond: 0, none: 0}, moves = [];
@@ -250,12 +253,21 @@ function seoStats(){
   return {best,clients: cs.length, kws, d, up: moves.filter(m => m.gain > 0).slice(0, 3), upCount: moves.filter(m => m.gain > 0).length, downCount: moves.filter(m => m.gain < 0).length};
 }
 function adsStats(){
-  const all = Channels.list('google_ads').concat(Channels.list('meta_ads'));
+  const all = Channels.list('google_ads');
   const m = Channels.latestMonth('google_ads'), pm = prevYm(m);
   const sum = mm => all.reduce((t, a) => t + num(((a.months || {})[mm] || {}).spend), 0);
   const months = []; let x = m; for (let i = 0; i < 6; i++){ months.unshift(x); x = prevYm(x); }
   const logos = []; all.forEach(a => { const c = Channels.link(a); if (c && logoOf(c) && logos.length < 6 && !logos.some(l => l.id === c.id)) logos.push(c); });
   return {n: all.length, m, spend: sum(m), prev: sum(pm), series: months.map(sum), attn: all.filter(a => Attention.level(Attention.of(a)) === 'bad').length, logos};
+}
+function socialStats(){
+  const paid = [].concat(...PAID_SOC.map(s => Channels.list(s))), org = [].concat(...SOC_SRC.map(s => Channels.list(s)));
+  const m = PAID_SOC.concat(SOC_SRC).filter(s => Channels.list(s).length).map(s => Channels.latestMonth(s)).sort().pop() || prevYm(ym(Date.now()));
+  const sum = (list, k) => list.reduce((t, a) => t + num(((a.months || {})[m] || {})[k]), 0);
+  const cl = new Set(); seoClients().filter(c => !isArchived(c) && ((c.social && SOC_ALL.some(k => c.social[k])) || SocProfile.paidOn(c))).forEach(c => cl.add(c.id));
+  paid.concat(org).forEach(a => { const c = Channels.link(a); if (c) cl.add(c.id); });
+  const nets = PAID_SOC.concat(SOC_SRC).filter(s => Channels.list(s).length);
+  return {m, spend: sum(paid, 'spend'), followers: sum(org, 'followers'), reach: sum(org, 'reach') + sum(paid, 'reach'), clients: cl.size, nets};
 }
 function maintStats(){
   const api = window.EDGE_maint; if (!api || !api.sites) return {total: 0, done: 0, due: []};
@@ -272,7 +284,7 @@ const greetName = () => { try{ const n = localStorage.getItem('edge-presence-nam
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const count = (v, f) => '<b data-ct="' + num(v) + '"' + (f ? ' data-f="' + f + '"' : '') + '>' + (f === 'money' ? money(v) : fmt(v)) + '</b>';
 function hubHtml(){
-  const S = seoStats(), A = adsStats(), M = maintStats(), R = reportStats();
+  const S = seoStats(), A = adsStats(), M = maintStats(), R = reportStats(), SO = socialStats();
   const dTot = Math.max(1, S.d.top3 + S.d.top10 + S.d.beyond + S.d.none);
   const seg = (n, cls, l) => n ? '<i class="' + cls + '" style="flex:' + n + '" title="' + l + ': ' + n + '"></i>' : '';
   const mp = M.total ? M.done / M.total : 0, C = 2 * Math.PI * 46;
@@ -311,13 +323,13 @@ function hubHtml(){
         '<div><div class="osh-big sm">' + count(R.sched.length) + '<span>client reports scheduled for the next send</span></div>' +
         '<div class="osh-sheets">' + (R.sched.length ? R.sched.slice(0, 5) : seoClients().slice(0, 3)).map((c, i) => '<span style="--i:' + i + '">' + logoHtml(logoOf(c), c.name) + '<i></i><i></i></span>').join('') + '</div></div></div>' +
         '<span class="osh-go">Open Reporting <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>' +
-    '</div>' + hubChecks();
-}
-/* The monthly Claude checks (due on the 26th), all in one place on Home. */
-function hubChecks(){
-  const C = window.EDGE_claude; if (!C) return '';
-  const keys = ['ads', 'meta', 'social', 'aivis'].concat(seoClients().some(c => c.reports && c.reports.client && c.reports.client.aa) ? ['aa'] : []);
-  return '<div class="osh-checks">' + C.panel(keys, {title: 'Monthly Claude checks · ' + C.due().filter(k => keys.indexOf(k) > -1).length + ' due'}) + '</div>';
+      /* Social: rose, ads and organic for every network (door 5, where Live SERP used to be; Live SERP is inside SEO now) */
+      '<button type="button" class="osh-t social" data-osgo="social" style="--p:' + PILLAR.social + '"><span class="osh-k">5</span><div class="osh-th"><span class="osh-ic">' + ICON.social + '</span><div><small>Social ads &amp; posts</small><h3>Social</h3></div></div>' +
+        '<div class="osh-soc"><div class="osh-big sm">' + count(SO.spend, 'money') + '<span>social ad spend in ' + esc(monthName(SO.m)) + '</span></div>' +
+        '<div class="osh-socnets">' + ['facebook', 'instagram', 'youtube', 'linkedin', 'x'].map(k => chIcon(k, 26)).join('') + '</div>' +
+        '<div class="osh-foot"><span>' + SO.clients + ' client' + (SO.clients === 1 ? '' : 's') + '</span>' + (SO.followers ? '<span>' + fmt(SO.followers) + ' followers</span>' : '') + '</div></div>' +
+        '<span class="osh-go">Open Social <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>' +
+    '</div>';
 }
 const prevYmN = (m, n) => { let x = m; for (let i = 0; i < n; i++) x = prevYm(x); return x; };
 function buildHub(){
@@ -631,10 +643,22 @@ const Board = {
 const SOURCES = {
   google_ads: {l: 'Google Ads', c: '#4285F4'}, meta_ads: {l: 'Meta Ads', c: '#1877F2'},
   facebook: {l: 'Facebook', c: '#1877F2'}, instagram: {l: 'Instagram', c: '#E1306C'}, linkedin: {l: 'LinkedIn', c: '#0A66C2'},
-  tiktok: {l: 'TikTok', c: '#111111'}, youtube: {l: 'YouTube', c: '#FF0000'}
+  tiktok: {l: 'TikTok', c: '#111111'}, youtube: {l: 'YouTube', c: '#FF0000'}, x: {l: 'X', c: '#111111'},
+  youtube_ads: {l: 'YouTube Ads', c: '#FF0000'}, linkedin_ads: {l: 'LinkedIn Ads', c: '#0A66C2'}, x_ads: {l: 'X Ads', c: '#111111'}
+};
+/* Social ads (paid) and social media (organic): the networks of the Social pillar. */
+const PAID_SOC = ['meta_ads', 'youtube_ads', 'linkedin_ads', 'x_ads'];
+const PAID_NET = {meta_ads: 'Facebook & Instagram', youtube_ads: 'YouTube', linkedin_ads: 'LinkedIn', x_ads: 'X'};
+/* Each client's social set-up (edge-ds.js edits it): organic pages in c.social, ad accounts in c.socialAds
+   {meta: {on, account, business}, youtube: {on, account}, linkedin: {on, account}, x: {on, account}}. */
+const SocProfile = {
+  NETS: [['meta', 'meta_ads'], ['youtube', 'youtube_ads'], ['linkedin', 'linkedin_ads'], ['x', 'x_ads']],
+  ads(c){ const a = c && c.socialAds && typeof c.socialAds === 'object' ? c.socialAds : {}; if (c && c.paidSocialOn && !a.meta) return Object.assign({meta: {on: true}}, a); return a; },
+  paidOn(c){ const a = this.ads(c); return Object.keys(a).some(k => a[k] && a[k].on); },
+  paidNets(c){ const a = this.ads(c); return this.NETS.filter(n => a[n[0]] && a[n[0]].on).map(n => n[1]); }
 };
 /* Channel icons: each platform's own site icon (as analytics tools show sources), with a coloured letter if it can't load. */
-const CH_DOM = {google_ads: 'ads.google.com', meta_ads: 'facebook.com', facebook: 'facebook.com', instagram: 'instagram.com', linkedin: 'linkedin.com', tiktok: 'tiktok.com', youtube: 'youtube.com', google: 'google.com', gbp: 'business.google.com', ga4: 'analytics.google.com', gsc: 'search.google.com'};
+const CH_DOM = {youtube_ads: 'youtube.com', linkedin_ads: 'linkedin.com', x_ads: 'x.com', x: 'x.com', google_ads: 'ads.google.com', meta_ads: 'facebook.com', facebook: 'facebook.com', instagram: 'instagram.com', linkedin: 'linkedin.com', tiktok: 'tiktok.com', youtube: 'youtube.com', google: 'google.com', gbp: 'business.google.com', ga4: 'analytics.google.com', gsc: 'search.google.com'};
 const chIcon = (src, size, cls) => {
   size = size || 18; const S = SOURCES[src] || {l: src, c: '#8795a1'};
   const d = CH_DOM[src];
@@ -678,7 +702,7 @@ const Channels = {
         const changed = JSON.stringify(Object.keys(m).map(k => [k, m[k]._at])) !== JSON.stringify(Object.keys(this.map).map(k => [k, this.map[k]._at]));
         this.map = m; this.loaded = true;
         try{ localStorage.setItem('osChannels', JSON.stringify(m).slice(0, 4e6)); }catch(e){}
-        if (changed){ if (section === 'ads') Ads.render(); paintBadges(); }
+        if (changed){ if (section === 'ads' || section === 'social') Ads.render(); paintBadges(); }
       }, () => {});
     };
     tryCol();
@@ -727,7 +751,7 @@ const Channels = {
       this.map[key] = Object.assign(rec, {_at: at, _by: by});
       n++;
     }
-    if (section === 'ads') Ads.render();
+    if (section === 'ads' || section === 'social') Ads.render();
     paintBadges();
     FX.toast(n + ' ' + SOURCES[payload.source].l + ' account' + (n === 1 ? '' : 's') + ' synced', 'sync');
     return {ok: true, saved: n};
@@ -791,17 +815,20 @@ const spark = (vals, color) => {
   return '<svg class="os-spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity=".28"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>' +
     '<path d="M0,' + h + ' L' + pts.join(' L') + ' L' + w + ',' + h + ' Z" fill="url(#' + id + ')"/><polyline points="' + pts.join(' ') + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 };
-/* ---------- Social media (organic): Facebook, Instagram, LinkedIn, one card per client ---------- */
-const SOC_SRC = ['facebook', 'instagram', 'linkedin'];
+/* ---------- Social media (organic): Facebook, Instagram, YouTube, LinkedIn and X, one card per client.
+   Clients EDGE posts for and clients EDGE runs social ads for are both here. ---------- */
+const SOC_SRC = ['facebook', 'instagram', 'youtube', 'linkedin', 'x'];
 const Social = {
   filter: '',
   render(st){
     const GR = window.EDGE_groups;
     const all = [].concat(...SOC_SRC.map(s => Channels.list(s).map(a => ({a, src: s, c: Channels.link(a)}))));
-    const m = SOC_SRC.map(s => Channels.latestMonth(s)).filter(Boolean).sort().pop() || prevYm(ym(Date.now())), pm = prevYm(m);
+    const m = SOC_SRC.filter(s => Channels.list(s).length).map(s => Channels.latestMonth(s)).filter(Boolean).sort().pop() || prevYm(ym(Date.now())), pm = prevYm(m);
     /* every client with social accounts on file, plus anyone with numbers (even before the first read) */
     const byClient = {};
-    seoClients().filter(c => c.social && SOC_ALL.some(k => c.social[k])).forEach(c => { byClient[c.id] = {c, name: c.name, nets: []}; });
+    seoClients().filter(c => !isArchived(c) && ((c.social && SOC_ALL.some(k => c.social[k])) || SocProfile.paidOn(c))).forEach(c => { byClient[c.id] = {c, name: c.name, nets: []}; });
+    /* and every client whose social ads Claude has read */
+    PAID_SOC.forEach(s => Channels.list(s).forEach(a => { const c = Channels.link(a); if (c && !isArchived(c) && !byClient[c.id]) byClient[c.id] = {c, name: c.name, nets: []}; }));
     all.forEach(r => { const k = r.c ? r.c.id : 'x-' + r.a.id; (byClient[k] = byClient[k] || {c: r.c, name: r.c ? r.c.name : r.a.name, nets: []}).nets.push(r); });
     const g = (r, mm, k) => num((((r.a.months || {})[mm]) || {})[k]);
     const tot = k => all.reduce((t, r) => t + g(r, m, k), 0), ptot = k => all.reduce((t, r) => t + g(r, pm, k), 0);
@@ -810,33 +837,36 @@ const Social = {
     const items = Object.keys(byClient).map(k => byClient[k]);
     const q = norm(this.filter);
     const shown = items.filter(B => (!GR || GR.shows('social', B.c)) && (!q || norm(B.name).indexOf(q) > -1)).sort((x, y) => String(x.name).localeCompare(String(y.name)));
-    st.innerHTML = '<div class="os-head"><div><h1 class="os-h1ic"><span class="os-icpair">' + chIcon('facebook', 30, 'ring') + chIcon('instagram', 30, 'ring') + chIcon('linkedin', 30, 'ring') + '</span>Social media</h1><p>Facebook, Instagram and LinkedIn for every client: followers, reach, engagement and the best posts. Read from each network by Claude once a month (the last 6 months are kept), or typed in here.</p></div><span class="sp"></span>' +
+    st.innerHTML = '<div class="os-head"><div><h1 class="os-h1ic"><span class="os-icpair">' + SOC_SRC.map(k => chIcon(k, 30, 'ring')).join('') + '</span>Social media</h1><p>Facebook, Instagram, YouTube, LinkedIn and X for every client, the ones EDGE posts for and the ones EDGE runs ads for: followers, reach, engagement and the best posts. Read by Claude in Chrome once a month (the last 6 months are kept), or typed in here.</p></div><span class="sp"></span>' +
       '<span class="os-chip ro">Read only</span><button type="button" class="os-btn os-entry-btn" data-entry>' + ICON.plus + 'Enter numbers</button>' +
-      '<div class="os-tabs"><button type="button" class="os-tab" data-src="google_ads">' + chIcon('google_ads', 16) + 'Google Ads</button><button type="button" class="os-tab" data-src="meta_ads">' + chIcon('facebook', 16) + chIcon('instagram', 16) + 'Paid Social</button><button type="button" class="os-tab on" data-src="social">' + chIcon('instagram', 16) + chIcon('linkedin', 16) + 'Social media</button></div>' +
+      Ads.socTabs('social') +
       '<span class="os-chip">' + esc(monthName(m)) + '</span></div>';
     if (all.length) st.innerHTML += '<div class="os-kpis">' + kpi('Followers', 'followers') + kpi('New followers', 'newFollowers') + kpi('Reach', 'reach') + kpi('Impressions', 'impressions') + kpi('Engagements', 'engagement') + kpi('Posts', 'posts') + '</div>';
-    st.innerHTML += '<div data-crhost="social" data-crcompact></div>';
+    st.innerHTML += '<div data-crhost="social" data-crcompact></div>' +
+      '<div class="os-create"><div><b>Posts for social</b><small>Write a client’s posts here or ask Claude to draft them, then share one link the client can read and approve.</small></div><span class="os-grow"></span>' +
+      '<button type="button" class="os-btn go" data-create="post">' + ICON.pen + 'Create post</button></div><div data-crlist="post"></div>';
     st.innerHTML += '<div class="os-toolbar"><label class="os-search">' + ICON.serp + '<input type="search" data-sq placeholder="Find a client" value="' + esc(this.filter) + '" autocomplete="off"></label><span class="os-grow"></span>' +
         '<button type="button" class="os-btn" data-saddc>' + ICON.plus + 'Add a client</button>' +
         '<button type="button" class="os-btn go" data-cask="social" title="Opens Claude with every client’s pages to read in Chrome; it saves the numbers here and anything older than 6 months is dropped">' + ICON.sync + 'Read all in Chrome</button></div>' +
       (GR ? GR.bar('social', {items: items.map(B => ({c: B.c})), unlinked: items.some(B => !B.c), allLabel: 'All clients'}) : '');
     if (!items.length){
-      st.innerHTML += '<div class="os-empty"><div class="ic">' + chIcon('instagram', 40) + '</div><h3>No social media clients yet</h3><p>Use <b>Add a client</b> to put in the Facebook, Instagram or LinkedIn pages EDGE looks after. Then <b>Read all in Chrome</b> hands Claude the list: it reads each page and saves the numbers here and in the client’s reports.</p></div>';
+      st.innerHTML += '<div class="os-empty"><div class="ic">' + chIcon('instagram', 40) + '</div><h3>No social media clients yet</h3><p>Use <b>Add a client</b> to put in the Facebook, Instagram, YouTube, LinkedIn or X pages and ad accounts EDGE looks after. Then <b>Read all in Chrome</b> hands Claude the list: it reads each page and saves the numbers here and in the client’s reports.</p></div>';
       this.wireSoc(st); return;
     }
     st.innerHTML += '<div class="os-h2">Clients <span class="n">' + shown.length + '</span></div><div class="os-soc-grid">' +
       shown.map((B, i) => {
         const pages = B.c && B.c.social ? SOC_ALL.filter(k => B.c.social[k]) : [];
         return '<div class="os-soc" style="--d:' + (i * 40) + 'ms"' + (B.c ? ' data-gcid="' + esc(B.c.id) + '"' : '') + '><div class="os-soc-h">' + (B.c ? logoHtml(logoOf(B.c), B.c.name) : '<span class="os-logo mono">' + esc(initials(B.name)) + '</span>') + '<div class="os-soc-nm"><b>' + esc(B.name) + '</b>' + (GR ? GR.tags('social', B.c) : '') + '</div>' +
-          (B.c ? '<button type="button" class="os-btn sm" data-spages="' + esc(B.c.id) + '" title="The pages Claude reads">Pages</button><button type="button" class="os-btn sm" data-sentry="' + esc(B.c.id) + '">Edit numbers</button>' : '') + (GR ? GR.menuBtn(B.c) : '') + '</div>' +
-          (B.nets.length ? B.nets.map(r => { const f = g(r, m, 'followers'), pf = g(r, pm, 'followers'), rc = g(r, m, r.src === 'linkedin' ? 'impressions' : 'reach'), en = g(r, m, 'engagement');
+          (GR ? GR.menuBtn(B.c) : '') + '</div>' +
+          (B.c ? '<div class="os-soc-act"><button type="button" class="os-btn sm" data-spages="' + esc(B.c.id) + '" title="The pages and ad accounts Claude reads">Set-up</button><button type="button" class="os-btn sm" data-sentry="' + esc(B.c.id) + '">Edit numbers</button>' + (SocProfile.paidOn(B.c) ? '<span class="os-soc-paid">' + SocProfile.paidNets(B.c).map(k => esc(PAID_NET[k])).join(' · ') + ' ads</span>' : '') + '</div>' : '') +
+          (B.nets.length ? B.nets.map(r => { const f = g(r, m, 'followers'), pf = g(r, pm, 'followers'), rkey = r.src === 'youtube' ? 'videoViews' : r.src === 'linkedin' || r.src === 'x' ? 'impressions' : 'reach', rc = g(r, m, rkey), en = g(r, m, 'engagement');
             const hist = []; let x = m; for (let j = 0; j < 6; j++){ hist.unshift(g(r, x, 'followers')); x = prevYm(x); }
             const mx = Math.max(1, ...hist), mn = Math.min(...hist.filter(v => v > 0), mx);
             const sp = hist.map((v, j) => (j ? 'L' : 'M') + (j * 20) + ' ' + (v ? 28 - (v - mn) / Math.max(1, mx - mn) * 24 : 28).toFixed(1)).join(' ');
-            return '<div class="os-soc-n">' + chIcon(r.src, 22) + '<div class="t"><small>' + esc(SOURCES[r.src].l) + '</small><b>' + count(f) + ' <em>followers</em></b>' + (pf ? '<i class="' + (f >= pf ? 'up' : 'down') + '">' + (f >= pf ? '+' : '') + count(f - pf) + '</i>' : '') + '</div>' +
+            return '<div class="os-soc-n">' + chIcon(r.src, 22) + '<div class="t"><small>' + esc(SOURCES[r.src].l) + '</small><b>' + count(f) + ' <em>' + (r.src === 'youtube' ? 'subscribers' : 'followers') + '</em></b>' + (pf ? '<i class="' + (f >= pf ? 'up' : 'down') + '">' + (f >= pf ? '+' : '') + count(f - pf) + '</i>' : '') + '</div>' +
               '<svg viewBox="0 0 100 30" class="os-soc-sp"><path d="' + sp + '" fill="none" stroke="' + SOURCES[r.src].c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-              '<div class="os-soc-m"><span><b>' + count(rc) + '</b>' + (r.src === 'linkedin' ? 'impressions' : 'reach') + '</span><span><b>' + count(en) + '</b>engagements</span></div></div>'; }).join('')
-            : '<div class="os-soc-wait">' + pages.map(k => (SOURCES[k] ? chIcon(k, 18) : '')).join('') + '<span>Waiting for Claude’s first read of ' + esc(pages.map(k => (SOURCES[k] || {l: k}).l).join(', ') || 'these pages') + '</span></div>') + '</div>'; }).join('') +
+              '<div class="os-soc-m"><span><b>' + count(rc) + '</b>' + (rkey === 'videoViews' ? 'views' : rkey) + '</span><span><b>' + count(en) + '</b>engagements</span></div></div>'; }).join('')
+            : '<div class="os-soc-wait">' + pages.map(k => (SOURCES[k] ? chIcon(k, 18) : '')).join('') + '<span>' + (pages.length ? 'Waiting for Claude’s first read of ' + esc(pages.map(k => (SOURCES[k] || {l: k}).l).join(', ')) : 'No pages yet: use Set-up to add their Facebook, Instagram, YouTube, LinkedIn or X') + '</span></div>') + '</div>'; }).join('') +
       (!shown.length ? '<div class="os-empty" style="grid-column:1/-1"><p>No clients in this folder or label.</p></div>' : '') + '</div>';
     this.wireSoc(st);
   },
@@ -850,7 +880,7 @@ const Social = {
   /* Pick a client (or make a new one), then fill in the pages Claude reads. */
   addClient(){
     const list = seoClients().filter(c => !isArchived(c)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    const d = Drawer.open(dHead('Add a client to Social media', 'Pick the client, then add the Facebook, Instagram or LinkedIn pages EDGE looks after. Claude reads those pages in Chrome every month.') +
+    const d = Drawer.open(dHead('Add a client to Social', 'Pick the client, then add their Facebook, Instagram, YouTube, LinkedIn and X pages, and the ad accounts if EDGE runs their social ads. Claude reads them in Chrome every month.') +
       '<div class="os-db"><label class="os-search wide">' + ICON.serp + '<input type="search" data-aq placeholder="Find a client" autocomplete="off"></label><div class="os-pickl" data-al>' +
       list.map(c => { const has = c.social && SOC_ALL.some(k => c.social[k]); return '<button type="button" data-acid="' + esc(c.id) + '" data-n="' + esc(norm(c.name)) + '">' + logoHtml(logoOf(c), c.name) + '<b>' + esc(c.name) + '</b>' + (has ? '<small>' + esc(SOC_ALL.filter(k => c.social[k]).map(k => (SOURCES[k] || {l: k}).l).join(', ')) + '</small>' : '<small>No pages yet</small>') + '</button>'; }).join('') +
       '</div><button type="button" class="os-btn" data-anew>' + ICON.plus + 'A new client</button></div>');
@@ -866,7 +896,7 @@ const Social = {
     });
   }
 };
-const SOC_ALL = ['facebook', 'instagram', 'linkedin', 'tiktok', 'youtube'];
+const SOC_ALL = ['facebook', 'instagram', 'youtube', 'linkedin', 'x', 'tiktok'];
 
 /* ---------- Enter numbers: one client, one channel, one month, typed in by the team ----------
    Saved exactly like Claude's monthly read (EDGE_ingest), so every widget reads it the same way. */
@@ -875,8 +905,11 @@ const ENTRY_FIELDS = {
   meta_ads: [['spend', 'Amount spent ($)'], ['reach', 'Reach'], ['impressions', 'Impressions'], ['clicks', 'Link clicks'], ['conversions', 'Results']],
   facebook: [['followers', 'Page followers (end of month)'], ['newFollowers', 'New followers'], ['reach', 'Reach'], ['impressions', 'Impressions'], ['engagement', 'Engagements'], ['posts', 'Posts'], ['pageViews', 'Page visits'], ['videoViews', 'Video views']],
   instagram: [['followers', 'Followers (end of month)'], ['newFollowers', 'New followers'], ['reach', 'Reach'], ['impressions', 'Impressions'], ['engagement', 'Engagements'], ['posts', 'Posts'], ['profileViews', 'Profile visits'], ['websiteClicks', 'Website clicks']],
-  linkedin: [['followers', 'Followers (end of month)'], ['newFollowers', 'New followers'], ['impressions', 'Impressions'], ['clicks', 'Clicks'], ['engagement', 'Engagements'], ['posts', 'Posts']]
+  linkedin: [['followers', 'Followers (end of month)'], ['newFollowers', 'New followers'], ['impressions', 'Impressions'], ['clicks', 'Clicks'], ['engagement', 'Engagements'], ['posts', 'Posts']],
+  youtube: [['followers', 'Subscribers (end of month)'], ['newFollowers', 'New subscribers'], ['impressions', 'Impressions'], ['videoViews', 'Views'], ['engagement', 'Engagements (likes, comments, shares)'], ['posts', 'Videos published'], ['watchMinutes', 'Watch time (minutes)']],
+  x: [['followers', 'Followers (end of month)'], ['newFollowers', 'New followers'], ['impressions', 'Impressions'], ['engagement', 'Engagements'], ['clicks', 'Link clicks'], ['posts', 'Posts']]
 };
+['youtube_ads', 'linkedin_ads', 'x_ads'].forEach(k => { ENTRY_FIELDS[k] = ENTRY_FIELDS.meta_ads.map(f => f[0] === 'reach' && k === 'youtube_ads' ? ['videoViews', 'Views'] : f); });
 const ENTRY_LISTS = {
   google_ads: [['campaigns', 'Campaigns', 'name, cost, clicks, impressions, conversions', ['name', 'spend', 'clicks', 'impressions', 'conversions']],
     ['conversionActions', 'Conversion actions', 'name, conversions', ['name', 'conversions']],
@@ -884,8 +917,11 @@ const ENTRY_LISTS = {
   meta_ads: [['campaigns', 'Campaigns', 'name, spent, reach, link clicks, results', ['name', 'spend', 'reach', 'clicks', 'conversions']]],
   facebook: [['topPosts', 'Top posts', 'date | text | reach | engagements | link', ['date', 'text', 'reach', 'engagement', 'url']]],
   instagram: [['topPosts', 'Top posts', 'date | text | reach | engagements | link', ['date', 'text', 'reach', 'engagement', 'url']]],
-  linkedin: [['topPosts', 'Top posts', 'date | text | impressions | engagements | link', ['date', 'text', 'impressions', 'engagement', 'url']]]
+  linkedin: [['topPosts', 'Top posts', 'date | text | impressions | engagements | link', ['date', 'text', 'impressions', 'engagement', 'url']]],
+  youtube: [['topPosts', 'Top videos', 'date | title | views | engagements | link', ['date', 'text', 'videoViews', 'engagement', 'url']]],
+  x: [['topPosts', 'Top posts', 'date | text | impressions | engagements | link', ['date', 'text', 'impressions', 'engagement', 'url']]]
 };
+['youtube_ads', 'linkedin_ads', 'x_ads'].forEach(k => { ENTRY_LISTS[k] = ENTRY_LISTS.meta_ads; });
 const Entry = {
   open(o){
     o = o || {};
@@ -1014,18 +1050,29 @@ const AdViz = {
     });
   }
 };
+/* One stage, two pillars: Google Ads (google_ads only) and Social (Social ads across Meta, YouTube, LinkedIn
+   and X, and Social media, the organic pages). section says which pillar is drawing. */
 const Ads = {
-  tab: 'google_ads', filter: '', month: '',
+  tab: 'google_ads', socTab: 'paid', net: 'all', filter: '', month: '',
+  isSoc(){ return section === 'social'; },
+  socTabs(on){
+    return '<div class="os-tabs"><button type="button" class="os-tab' + (on === 'paid' ? ' on' : '') + '" data-stab="paid">' + chIcon('facebook', 16) + chIcon('youtube', 16) + 'Social ads</button>' +
+      '<button type="button" class="os-tab' + (on === 'social' ? ' on' : '') + '" data-stab="social">' + chIcon('instagram', 16) + chIcon('linkedin', 16) + 'Social media</button></div>';
+  },
   render(){
     ensureStage();
     const st = $('adsStage'); if (!st) return;
+    const soc = this.isSoc();
+    this.tab = soc ? (this.socTab === 'social' ? 'social' : 'meta_ads') : 'google_ads';
+    st.classList.toggle('os-socstage', soc);
     if (this.tab === 'social'){ Social.render(st); return; }
-    const src = this.tab, accts = Channels.list(src);
+    const src = this.tab, nets = soc ? (this.net !== 'all' && PAID_SOC.indexOf(this.net) > -1 ? [this.net] : PAID_SOC) : [src];
+    const accts = [].concat(...nets.map(x => Channels.list(x)));
     const m = this.month && accts.some(a => (a.months || {})[this.month]) ? this.month : Channels.latestMonth(src), pm = prevYm(m);
     const months = Array.from(new Set([].concat.apply([], accts.map(a => Object.keys(a.months || {}))))).sort().reverse().slice(0, 13);
     const tot = (mm, k) => accts.reduce((t, a) => t + num(((a.months || {})[mm] || {})[k]), 0);
     const kpi = (l, cur, prev, f, lower) => { const d = prev ? Math.round((cur - prev) / prev * 100) : null, good = d == null ? '' : (lower ? d < 0 : d > 0) ? 'up' : d === 0 ? '' : 'down';
-      return '<div class="os-kpi"><small>' + chIcon(src === 'google_ads' ? 'google_ads' : 'facebook', 14) + esc(l) + '</small><b>' + f(cur) + '</b><div class="d ' + good + '">' + (d == null ? '&nbsp;' : (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + Math.abs(d) + '% vs ' + esc(monthName(pm).split(' ')[0])) + '</div></div>'; };
+      return '<div class="os-kpi"><small>' + chIcon(src === 'google_ads' ? 'google_ads' : nets.length === 1 ? nets[0] : 'facebook', 14) + esc(l) + '</small><b>' + f(cur) + '</b><div class="d ' + good + '">' + (d == null ? '&nbsp;' : (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + Math.abs(d) + '% vs ' + esc(monthName(pm).split(' ')[0])) + '</div></div>'; };
     const sp = tot(m, 'spend'), cl = tot(m, 'clicks'), im = tot(m, 'impressions'), cv = tot(m, 'conversions');
     const psp = tot(pm, 'spend'), pcl = tot(pm, 'clicks'), pim = tot(pm, 'impressions'), pcv = tot(pm, 'conversions');
     const last = accts.reduce((t, a) => Math.max(t, a._at || 0), 0), lastBy = (accts.find(a => a._at === last) || {})._by || '';
@@ -1037,46 +1084,61 @@ const Ads = {
       .filter(r => !this.filter || norm(r.a.name + ' ' + (r.c ? r.c.name : '')).indexOf(norm(this.filter)) > -1)
       .sort((x, y) => (Attention.level(y.att) === 'bad') - (Attention.level(x.att) === 'bad') || num(y.cur.spend) - num(x.cur.spend));
     const attn = rows.filter(r => r.att.length);
-    st.innerHTML = '<div class="os-head"><div><h1 class="os-h1ic">' + (src === 'google_ads' ? chIcon('google_ads', 34, 'ring') + 'Google Ads' : '<span class="os-icpair">' + chIcon('facebook', 30, 'ring') + chIcon('instagram', 30, 'ring') + '</span>Paid Social') + '</h1><p>' +
-      (src === 'google_ads' ? 'Every Google Ads account, read only: the month’s numbers, campaigns and the accounts that need a look.' : 'Facebook and Instagram ads (Meta Ads Manager), read only.') + '</p></div><span class="sp"></span>' +
+    st.innerHTML = '<div class="os-head"><div><h1 class="os-h1ic">' + (src === 'google_ads' ? chIcon('google_ads', 34, 'ring') + 'Google Ads' : '<span class="os-icpair">' + chIcon('facebook', 30, 'ring') + chIcon('instagram', 30, 'ring') + chIcon('youtube', 30, 'ring') + chIcon('linkedin', 30, 'ring') + chIcon('x', 30, 'ring') + '</span>Social ads') + '</h1><p>' +
+      (src === 'google_ads' ? 'Every Google Ads account, read only: the month’s numbers, campaigns and the accounts that need a look. Write new ads with Create ad and share them with the client for approval.' : 'Facebook &amp; Instagram (Meta Ads Manager), YouTube, LinkedIn and X ads, read only: the month’s numbers and campaigns. Write new ads with Create ad and share them with the client for approval.') + '</p></div><span class="sp"></span>' +
       '<span class="os-chip ro">Read only</span><button type="button" class="os-btn os-entry-btn" data-entry>' + ICON.plus + 'Enter numbers</button>' +
-      '<div class="os-tabs"><button type="button" class="os-tab' + (src === 'google_ads' ? ' on' : '') + '" data-src="google_ads">' + chIcon('google_ads', 16) + 'Google Ads</button><button type="button" class="os-tab' + (src === 'meta_ads' ? ' on' : '') + '" data-src="meta_ads">' + chIcon('facebook', 16) + chIcon('instagram', 16) + 'Paid Social</button><button type="button" class="os-tab" data-src="social">' + chIcon('instagram', 16) + chIcon('linkedin', 16) + 'Social media</button></div>' +
+      (soc ? this.socTabs('paid') : '') +
       (months.length ? '<select class="os-sel" data-month>' + months.map(x => '<option value="' + x + '"' + (x === m ? ' selected' : '') + '>' + esc(monthName(x)) + '</option>').join('') + '</select>' : '') + '</div>';
-    const crKey = src === 'google_ads' ? 'ads' : 'meta';
+    const crKey = src === 'google_ads' ? 'ads' : 'meta', ckind = src === 'google_ads' ? 'google' : 'social_ad';
+    /* social ads: one network at a time, or all of them */
+    const netBar = soc ? '<div class="os-nets">' + [['all', 'All networks']].concat(PAID_SOC.map(k => [k, PAID_NET[k]])).map(([k, l]) => '<button type="button" data-net="' + k + '" class="' + ((this.net || 'all') === k ? 'on' : '') + '">' + (k === 'all' ? '' : chIcon(k === 'meta_ads' ? 'facebook' : k.replace('_ads', ''), 16)) + esc(l) + '<i>' + (k === 'all' ? PAID_SOC.reduce((t, x) => t + Channels.list(x).length, 0) : Channels.list(k).length) + '</i></button>').join('') + '</div>' : '';
+    const createBar = '<div class="os-create"><div><b>' + (soc ? 'Ads for social' : 'Ads for Google') + '</b><small>Write the ads here or ask Claude to draft them, then share one link the client can read and approve.</small></div><span class="os-grow"></span>' +
+      (soc ? '<button type="button" class="os-btn" data-saddc>' + ICON.plus + 'Add a client</button>' : '') +
+      '<button type="button" class="os-btn go" data-create="' + ckind + '">' + ICON.pen + 'Create ad</button></div><div data-crlist="' + ckind + '"></div>';
+    /* clients set up for social ads whose accounts Claude hasn't read yet */
+    const waiting = soc ? seoClients().filter(c => !isArchived(c) && SocProfile.paidNets(c).some(k => nets.indexOf(k) > -1) && !accts.some(a => (Channels.link(a) || {}).id === c.id)) : [];
+    const waitHtml = waiting.length ? '<div class="os-h2">Set up, waiting for Claude’s first read <span class="n">' + waiting.length + '</span></div><div class="os-waitl">' + waiting.map(c => '<button type="button" data-spages="' + esc(c.id) + '">' + logoHtml(logoOf(c), c.name) + '<b>' + esc(c.name) + '</b><small>' + SocProfile.paidNets(c).map(k => esc(PAID_NET[k])).join(' · ') + '</small></button>').join('') + '</div>' : '';
     if (!accts.length){
-      st.innerHTML += '<div data-crhost="' + crKey + '" data-crcompact></div>';
-      st.innerHTML += '<div class="os-empty"><div class="ic">' + ICON.ads + '</div><h3>No ' + (src === 'google_ads' ? 'Google Ads' : 'Meta Ads') + ' data yet</h3>' +
-        '<p>This section never connects to an ad account directly and can’t change one. Once a month, Claude opens ' + (src === 'google_ads' ? 'Google Ads (every account under your manager account)' : 'Meta Ads Manager (every ad account the team can see)') + ' in Chrome, reads the numbers, campaigns and any warnings, and saves them here. Logos come from each client’s SEO record.</p>' +
-        '<p style="margin-top:10px"><span class="os-sync-line stale"><i></i>Waiting for the first read</span></p></div>';
+      st.innerHTML += '<div data-crhost="' + crKey + '" data-crcompact></div>' + netBar + createBar;
+      st.innerHTML += '<div class="os-empty"><div class="ic">' + ICON.ads + '</div><h3>No ' + (src === 'google_ads' ? 'Google Ads' : this.net !== 'all' ? esc(SOURCES[this.net].l) : 'social ads') + ' data yet</h3>' +
+        '<p>This section never connects to an ad account directly and can’t change one. Once a month, Claude opens ' + (src === 'google_ads' ? 'Google Ads (every account under your manager account)' : 'Meta Ads Manager, YouTube (Google Ads video campaigns), LinkedIn Campaign Manager and X Ads for every client set up under Social') + ' in Chrome, reads the numbers, campaigns and any warnings, and saves them here. Logos come from each client’s SEO record.</p>' +
+        '<p style="margin-top:10px"><span class="os-sync-line stale"><i></i>Waiting for the first read</span></p></div>' + waitHtml;
       this.wire(st); return;
     }
     st.innerHTML += '<div class="os-kpis">' + (src === 'google_ads'
       ? kpi('Spend', sp, psp, money) + kpi('Clicks', cl, pcl, fmt) + kpi('Impressions', im, pim, fmt) + kpi('CTR', pct(cl, im), pct(pcl, pim), v => v.toFixed(2) + '%') + kpi('Conversions', cv, pcv, v => (Math.round(v * 10) / 10).toLocaleString()) + kpi('Cost / conv.', cv ? sp / cv : 0, pcv ? psp / pcv : 0, money, true)
       : kpi('Amount spent', sp, psp, money) + kpi('Reach', tot(m, 'reach'), tot(pm, 'reach'), fmt) + kpi('Impressions', im, pim, fmt) + kpi('Link clicks', cl, pcl, fmt) + kpi('Results', cv, pcv, fmt) + kpi('Cost / result', cv ? sp / cv : 0, pcv ? psp / pcv : 0, money, true)) + '</div>' +
-      '<div data-crhost="' + crKey + '" data-crcompact></div>' +
+      '<div data-crhost="' + crKey + '" data-crcompact></div>' + netBar + createBar +
       AdViz.desk(rows, accts, m, src) +
       '<div class="os-toolbar"><label class="os-search">' + ICON.serp + '<input type="search" data-q placeholder="Find an account or client" value="' + esc(this.filter) + '" autocomplete="off"></label><span class="os-grow"></span>' +
-      '<span class="os-sync-line' + (stale ? ' stale' : '') + '"><i></i>Read from ' + (src === 'google_ads' ? 'Google Ads' : 'Ads Manager') + ' ' + (last ? new Date(last).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) : '') + (lastBy ? ' by ' + esc(lastBy) : '') + (stale ? ' · due for a new read' : '') + '</span></div>' +
+      '<span class="os-sync-line' + (stale ? ' stale' : '') + '"><i></i>Read from ' + (src === 'google_ads' ? 'Google Ads' : 'the ad managers') + ' ' + (last ? new Date(last).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) : '') + (lastBy ? ' by ' + esc(lastBy) : '') + (stale ? ' · due for a new read' : '') + '</span></div>' +
       (GR ? GR.bar(gkey, {items: allRows, unlinked: true, allLabel: 'All accounts'}) : '') +
-      (attn.length ? '<div class="os-h2">Needs attention <span class="n">' + attn.length + '</span></div><div class="os-attn">' + attn.slice(0, 9).map(r => '<div class="os-attn-c ' + (Attention.level(r.att) === 'bad' ? '' : 'warn') + '" data-acct="' + esc(Channels.key(src, r.a.id)) + '">' +
+      (attn.length ? '<div class="os-h2">Needs attention <span class="n">' + attn.length + '</span></div><div class="os-attn">' + attn.slice(0, 9).map(r => '<div class="os-attn-c ' + (Attention.level(r.att) === 'bad' ? '' : 'warn') + '" data-acct="' + esc(Channels.key(r.a.source || src, r.a.id)) + '">' +
         logoHtml(r.c ? logoOf(r.c) : r.a.logo, r.a.name) + '<div style="min-width:0"><b>' + esc(r.c ? r.c.name : r.a.name) + '</b><ul>' + r.att.slice(0, 3).map(x => '<li>' + esc(x.t) + '</li>').join('') + '</ul></div></div>').join('') + '</div>' : '<div class="os-h2">Needs attention <span class="n">none this month 🎉</span></div>') +
       '<div class="os-h2">All accounts <span class="n">' + rows.length + '</span></div><div class="os-grid">' + rows.map((r, i) => {
         const a = r.a, cur = r.cur, lvl = Attention.level(r.att);
         const trend = Object.keys(a.months || {}).sort().slice(-8).map(k => num(a.months[k][src === 'google_ads' ? 'conversions' : 'spend']));
-        return '<div class="os-acct" style="animation-delay:' + Math.min(i * 30, 600) + 'ms" data-acct="' + esc(Channels.key(src, a.id)) + '"' + (r.c ? ' data-gcid="' + esc(r.c.id) + '"' : '') + ' tabindex="0">' +
-          '<div class="os-acct-h"><span class="os-acct-lg">' + logoHtml(r.c ? logoOf(r.c) : a.logo, a.name) + chIcon(src === 'google_ads' ? 'google_ads' : 'facebook', 16, 'badge') + '</span>' + '<div class="os-acct-n"><b>' + esc(r.c ? r.c.name : a.name) + '</b><small>' + esc(src === 'google_ads' ? (a.id ? String(a.id).replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3') : '') : a.name) + '</small></div><span class="os-dot ' + (lvl || (num(cur.spend) ? '' : 'off')) + '"></span>' + (GR ? GR.menuBtn(r.c) : '') + '</div>' +
+        const asrc = a.source || src, aic = asrc === 'meta_ads' ? 'facebook' : asrc.replace('_ads', '');
+        return '<div class="os-acct" style="animation-delay:' + Math.min(i * 30, 600) + 'ms" data-acct="' + esc(Channels.key(asrc, a.id)) + '"' + (r.c ? ' data-gcid="' + esc(r.c.id) + '"' : '') + ' tabindex="0">' +
+          '<div class="os-acct-h"><span class="os-acct-lg">' + logoHtml(r.c ? logoOf(r.c) : a.logo, a.name) + chIcon(src === 'google_ads' ? 'google_ads' : aic, 16, 'badge') + '</span>' + '<div class="os-acct-n"><b>' + esc(r.c ? r.c.name : a.name) + '</b><small>' + esc(src === 'google_ads' ? (a.id ? String(a.id).replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3') : '') : (SOURCES[asrc] || {}).l) + '</small></div><span class="os-dot ' + (lvl || (num(cur.spend) ? '' : 'off')) + '"></span>' + (GR ? GR.menuBtn(r.c) : '') + '</div>' +
           (GR ? GR.tags(gkey, r.c) : '') +
           '<div class="os-acct-m"><div><small>Spend</small><b>' + money(cur.spend) + '</b></div><div><small>' + (src === 'google_ads' ? 'Conv.' : 'Results') + '</small><b>' + fmt(cur.conversions) + '</b></div><div><small>' + (src === 'google_ads' ? 'CPA' : 'CPR') + '</small><b>' + (num(cur.conversions) ? money(cur.spend / cur.conversions) : '—') + '</b></div></div>' +
           spark(trend, lvl === 'bad' ? '#e0483c' : '#e87722') +
           '<div class="os-acct-link">' + (r.c ? ICON.link.replace('<svg', '<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"') + 'Linked to <b>' + esc(r.c.name) + '</b>' : '<span style="color:var(--os-warn)">Not linked to a client yet</span>') + '</div></div>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + waitHtml;
     this.wire(st);
   },
   wire(st){
     if (window.EDGE_groups) EDGE_groups.wire(st, this.tab === 'google_ads' ? 'ads' : this.tab === 'meta_ads' ? 'paid' : 'social', () => this.render());
     if (window.EDGE_claude) EDGE_claude.paintAll();
-    st.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => { this.tab = b.dataset.src; this.month = ''; this.render(); }));
-    st.querySelectorAll('[data-entry]').forEach(b => b.addEventListener('click', () => Entry.open({src: this.tab === 'social' ? 'facebook' : this.tab})));
+    if (window.EDGE_creative) EDGE_creative.paintLists(st);
+    st.querySelectorAll('[data-stab]').forEach(b => b.addEventListener('click', () => { this.socTab = b.dataset.stab; this.month = ''; this.render(); }));
+    st.querySelectorAll('[data-net]').forEach(b => b.addEventListener('click', () => { this.net = b.dataset.net; this.month = ''; this.render(); }));
+    if (this.tab === 'meta_ads'){
+      const add = st.querySelector('[data-saddc]'); if (add) add.addEventListener('click', () => Social.addClient());
+      st.querySelectorAll('[data-spages]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = seoClients().find(x => x.id === b.dataset.spages); if (c && window.EDGE_DS) EDGE_DS.social.open(c); }));
+    }
+    st.querySelectorAll('[data-entry]').forEach(b => b.addEventListener('click', () => Entry.open({src: this.tab === 'social' ? 'facebook' : this.tab === 'meta_ads' && this.net !== 'all' ? this.net : this.tab})));
     const ms = st.querySelector('[data-month]'); if (ms) ms.addEventListener('change', () => { this.month = ms.value; this.render(); });
     const q = st.querySelector('[data-q]'); if (q) q.addEventListener('input', () => { this.filter = q.value; clearTimeout(this._q); this._q = setTimeout(() => { const pos = q.selectionStart; this.render(); const q2 = $('adsStage').querySelector('[data-q]'); if (q2){ q2.focus(); try{ q2.setSelectionRange(pos, pos); }catch(e){} } }, 180); });
     AdViz.wireTips(st);
@@ -1123,10 +1185,11 @@ const Ads = {
         Drawer.close(); this.render(); return;
       }
       Channels.setLink(a, e.target.value); FX.toast(e.target.value ? 'Linked to ' + e.target.selectedOptions[0].text : 'Unlinked', e.target.value ? 'ok' : 'del'); this.render(); });
-    d.querySelector('[data-task]').addEventListener('click', () => Tasks.open({title: (c ? c.name : a.name) + ' — Google Ads: ' + (att[0] ? att[0].t : 'review account'), notes: att.map(x => '• ' + x.t).join('\n')}));
+    d.querySelector('[data-task]').addEventListener('click', () => Tasks.open({title: (c ? c.name : a.name) + ' — ' + SOURCES[src].l + ': ' + (att[0] ? att[0].t : 'review account'), notes: att.map(x => '• ' + x.t).join('\n')}));
   }
 };
 renders.ads = () => Ads.render();
+renders.social = () => Ads.render();
 
 /* ======================================================================
    REPORTING

@@ -51,8 +51,8 @@ const KW_COL = '#2a78d6';
 const BRAND = {ChatGPT: 'chatgpt.com', Perplexity: 'perplexity.ai', Gemini: 'gemini.google.com', Copilot: 'copilot.microsoft.com', Claude: 'claude.ai',
   'Meta AI': 'meta.ai', Grok: 'grok.com', DeepSeek: 'deepseek.com',
   ga4: 'analytics.google.com', gsc: 'search.google.com', google: 'google.com', gads: 'ads.google.com', bing: 'bing.com', gbp: 'business.google.com', maps: 'maps.google.com',
-  facebook: 'facebook.com', instagram: 'instagram.com', linkedin: 'linkedin.com', youtube: 'youtube.com'};
-const BRAND_NAME = {ga4: 'Google Analytics', gsc: 'Search Console', google: 'Google', gads: 'Google Ads', bing: 'Bing', gbp: 'Business Profile', maps: 'Google Maps', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', youtube: 'YouTube'};
+  facebook: 'facebook.com', instagram: 'instagram.com', linkedin: 'linkedin.com', youtube: 'youtube.com', x: 'x.com'};
+const BRAND_NAME = {ga4: 'Google Analytics', gsc: 'Search Console', google: 'Google', gads: 'Google Ads', bing: 'Bing', gbp: 'Business Profile', maps: 'Google Maps', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', youtube: 'YouTube', x: 'X'};
 const favUrl = (domain, sz) => 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=' + (sz || 64);
 const brandCol = k => PLATFORMS.indexOf(k) > -1 ? pcol(k) : ({ga4: '#e37400', gsc: '#2a78d6', google: '#2a78d6', gads: '#1baf7a', bing: '#0b8fa3', gbp: '#2a78d6', maps: '#1baf7a'}[k] || '#8795a1');
 /* <img> of a brand mark; size in px. */
@@ -3777,7 +3777,8 @@ const chMetric = (src, label, k, f, calc, lower) => (h, ctx, w, D) => {
   if (lower && dl.cls !== 'flat') dl.cls = dl.cls === 'up' ? 'down' : 'up';
   aaOne(h, label, (f || fmt)(cur), dl);
 };
-const CH_NAMES = {google_ads: 'Google Ads', meta_ads: 'Meta Ads', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn'};
+const CH_NAMES = {google_ads: 'Google Ads', meta_ads: 'Meta Ads', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', youtube: 'YouTube', x: 'X',
+  youtube_ads: 'YouTube Ads', linkedin_ads: 'LinkedIn Ads', x_ads: 'X Ads'};
 const pct2 = v => (Math.round(v * 100) / 100).toFixed(2) + '%';
 const chMoney = n => '$' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-CA', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const dec1 = v => (Math.round(v * 10) / 10).toLocaleString();
@@ -3794,10 +3795,16 @@ const CH_METRICS = {
   instagram: [['followers', 'Followers'], ['newFollowers', 'New followers'], ['reach', 'Reach'], ['impressions', 'Impressions'], ['engagement', 'Engagements'],
     ['postcount', 'Posts', null, g => g('posts')], ['profileViews', 'Profile visits'], ['websiteClicks', 'Website clicks'], ['engrate', 'Engagement rate', pct2, g => g('reach') ? g('engagement') / g('reach') * 100 : 0]],
   linkedin: [['followers', 'Followers'], ['newFollowers', 'New followers'], ['impressions', 'Impressions'], ['clicks', 'Clicks'], ['engagement', 'Engagements'],
+    ['postcount', 'Posts', null, g => g('posts')], ['engrate', 'Engagement rate', pct2, g => g('impressions') ? g('engagement') / g('impressions') * 100 : 0]],
+  youtube: [['followers', 'Subscribers'], ['newFollowers', 'New subscribers'], ['impressions', 'Impressions'], ['videoViews', 'Views'], ['engagement', 'Engagements'],
+    ['postcount', 'Videos published', null, g => g('posts')], ['watchMinutes', 'Watch time (min)'], ['engrate', 'Engagement rate', pct2, g => g('videoViews') ? g('engagement') / g('videoViews') * 100 : 0]],
+  x: [['followers', 'Followers'], ['newFollowers', 'New followers'], ['impressions', 'Impressions'], ['engagement', 'Engagements'], ['clicks', 'Link clicks'],
     ['postcount', 'Posts', null, g => g('posts')], ['engrate', 'Engagement rate', pct2, g => g('impressions') ? g('engagement') / g('impressions') * 100 : 0]]
 };
-const CH_G = {google_ads: 'paid', meta_ads: 'paid', facebook: 'social', instagram: 'social', linkedin: 'social'};
-const CH_SRC = {google_ads: ['gads'], meta_ads: ['facebook', 'instagram'], facebook: ['facebook'], instagram: ['instagram'], linkedin: ['linkedin']};
+/* YouTube, LinkedIn and X ads read like Meta's (YouTube counts views where the others count reach). */
+['youtube_ads', 'linkedin_ads', 'x_ads'].forEach(k => { CH_METRICS[k] = CH_METRICS.meta_ads.map(r => k === 'youtube_ads' && r[0] === 'reach' ? ['videoViews', 'Views'] : k === 'youtube_ads' && r[0] === 'frequency' ? null : r).filter(Boolean); });
+const CH_G = {google_ads: 'paid', meta_ads: 'paid', youtube_ads: 'paid', linkedin_ads: 'paid', x_ads: 'paid', facebook: 'social', instagram: 'social', linkedin: 'social', youtube: 'social', x: 'social'};
+const CH_SRC = {google_ads: ['gads'], meta_ads: ['facebook', 'instagram'], youtube_ads: ['youtube'], linkedin_ads: ['linkedin'], x_ads: ['x'], facebook: ['facebook'], instagram: ['instagram'], linkedin: ['linkedin'], youtube: ['youtube'], x: ['x']};
 Object.keys(CH_METRICS).forEach(src => CH_METRICS[src].forEach(([k, l, f, calc, lower]) => {
   W[src + '__' + k] = {g: CH_G[src], t: CH_NAMES[src] + ' · ' + l, d: l + ' for the month, from ' + CH_NAMES[src] + ', with the change from the month before.', size: 's', needs: ['chan'], src: CH_SRC[src], chan: src,
     render: chMetric(src, l, k, f, calc, lower)};
@@ -3832,11 +3839,18 @@ W.meta_ads__results_campaign = {g: 'paid', t: 'Meta Ads · Results by campaign',
   render(h, ctx, w, D){ const a = chAccts(D, 'meta_ads'); if (!a.length) return chEmpty(h, 'Meta Ads'); chCampDonut(h, ctx, a, 'conversions', 'Results', dec1); }};
 W.meta_ads__months = {g: 'paid', t: 'Meta Ads · Spend by month', d: 'Facebook & Instagram ad spend for the last six months.', size: 'l', needs: ['chan'], src: ['facebook', 'instagram'], chan: 'meta_ads',
   render(h, ctx, w, D){ const a = chAccts(D, 'meta_ads'); if (!a.length) return chEmpty(h, 'Meta Ads'); chMonthBars(h, ctx, w, a, 'spend', 'Spend', money); }};
-['facebook', 'instagram', 'linkedin'].forEach(src => {
+['youtube_ads', 'linkedin_ads', 'x_ads'].forEach(src => {
+  W[src + '__results_campaign'] = {g: 'paid', t: CH_NAMES[src] + ' · Results by campaign', d: 'Each campaign’s share of results.', size: 'l', needs: ['chan'], src: CH_SRC[src], chan: src,
+    render(h, ctx, w, D){ const a = chAccts(D, src); if (!a.length) return chEmpty(h, CH_NAMES[src]); chCampDonut(h, ctx, a, 'conversions', 'Results', dec1); }};
+  W[src + '__months'] = {g: 'paid', t: CH_NAMES[src] + ' · Spend by month', d: CH_NAMES[src] + ' spend for the last six months.', size: 'l', needs: ['chan'], src: CH_SRC[src], chan: src,
+    render(h, ctx, w, D){ const a = chAccts(D, src); if (!a.length) return chEmpty(h, CH_NAMES[src]); chMonthBars(h, ctx, w, a, 'spend', 'Spend', money); }};
+});
+['facebook', 'instagram', 'linkedin', 'youtube', 'x'].forEach(src => {
   W[src + '__growth'] = {g: 'social', t: CH_NAMES[src] + ' · Followers by month', d: 'Followers at the end of each of the last six months.', size: 'l', needs: ['chan'], src: CH_SRC[src], chan: src,
     render(h, ctx, w, D){ const a = chAccts(D, src); if (!a.length) return chEmpty(h, CH_NAMES[src]); chMonthBars(h, ctx, w, a, 'followers', 'Followers'); }};
-  W[src + '__reach_months'] = {g: 'social', t: CH_NAMES[src] + ' · ' + (src === 'linkedin' ? 'Impressions' : 'Reach') + ' by month', d: 'How many people saw the posts, month by month.', size: 'l', needs: ['chan'], src: CH_SRC[src], chan: src,
-    render(h, ctx, w, D){ const a = chAccts(D, src); if (!a.length) return chEmpty(h, CH_NAMES[src]); chMonthBars(h, ctx, w, a, src === 'linkedin' ? 'impressions' : 'reach'); }};
+  const rk = src === 'youtube' ? 'videoViews' : src === 'linkedin' || src === 'x' ? 'impressions' : 'reach';
+  W[src + '__reach_months'] = {g: 'social', t: CH_NAMES[src] + ' · ' + (rk === 'videoViews' ? 'Views' : rk === 'impressions' ? 'Impressions' : 'Reach') + ' by month', d: 'How many people saw the posts, month by month.', size: 'l', needs: ['chan'], src: CH_SRC[src], chan: src,
+    render(h, ctx, w, D){ const a = chAccts(D, src); if (!a.length) return chEmpty(h, CH_NAMES[src]); chMonthBars(h, ctx, w, a, rk); }};
   W[src + '__posts'] = {g: 'social', t: CH_NAMES[src] + ' · Top posts', d: 'The month’s best posts on ' + CH_NAMES[src] + ', by engagement.', size: 'xl', needs: ['chan'], src: CH_SRC[src], chan: src,
     render(h, ctx, w, D){ const a = chAccts(D, src); if (!a.length) return chEmpty(h, CH_NAMES[src]); const m = chMonth(ctx), rows = [];
       a.forEach(x => ((((x.months || {})[m] || {}).topPosts) || []).forEach(p => rows.push(p)));
@@ -3970,8 +3984,8 @@ W.meta_campaigns = {g: 'paid', t: 'Facebook & Instagram ad campaigns', d: 'Each 
       {key: 'cpr', label: 'Cost / result', num: true, sort: r => r.conversions ? r.spend / r.conversions : 0, fmt: r => r.conversions ? money(r.spend / r.conversions) : '—'}
     ]);
   }};
-const SOC = [['facebook', 'Facebook', '#1877F2'], ['instagram', 'Instagram', '#E1306C'], ['linkedin', 'LinkedIn', '#0A66C2']];
-W.social_kpis = {g: 'social', t: 'Social media at a glance', d: 'Facebook, Instagram and LinkedIn: followers, new followers, reach, impressions, engagement and posts for the month.', size: 'xl', needs: ['chan'],
+const SOC = [['facebook', 'Facebook', '#1877F2'], ['instagram', 'Instagram', '#E1306C'], ['youtube', 'YouTube', '#FF0000'], ['linkedin', 'LinkedIn', '#0A66C2'], ['x', 'X', '#111111']];
+W.social_kpis = {g: 'social', t: 'Social media at a glance', d: 'Facebook, Instagram, YouTube, LinkedIn and X: followers, new followers, reach, impressions, engagement and posts for the month.', size: 'xl', needs: ['chan'],
   render(h, ctx, w, D){
     const m = chMonth(ctx), pm = chPrevMonth(m);
     const have = SOC.filter(p => chAccts(D, p[0]).length);
@@ -3983,7 +3997,7 @@ W.social_kpis = {g: 'social', t: 'Social media at a glance', d: 'Facebook, Insta
         t('followers', 'Followers', 'users') + t('newFollowers', 'New followers', 'up') + t('reach', 'Reach', 'users') + t('impressions', 'Impressions', 'bars') + t('engagement', 'Engagement', 'spark') + t('posts', 'Posts', 'text') + '</div></div>';
     }).join('');
   }};
-W.social_posts = {g: 'social', t: 'Top social posts', d: 'The month’s best posts across Facebook, Instagram and LinkedIn, by engagement.', size: 'l', needs: ['chan'],
+W.social_posts = {g: 'social', t: 'Top social posts', d: 'The month’s best posts across Facebook, Instagram, YouTube, LinkedIn and X, by engagement.', size: 'l', needs: ['chan'],
   render(h, ctx, w, D){
     const m = chMonth(ctx), rows = [];
     SOC.forEach(p => chAccts(D, p[0]).forEach(a => ((((a.months || {})[m] || {}).topPosts) || []).forEach(x => rows.push(Object.assign({pf: p[1], col: p[2]}, x)))));
@@ -4461,6 +4475,14 @@ const CH_PAGES = {
 ['facebook', 'instagram', 'linkedin'].forEach(src => { const P = CH_PAGES[src][1]; P.forEach(r => { if (r[0] === src + '__posts' && r[1] === 4) r[0] = src + '__postcount'; }); });
 ['facebook', 'instagram', 'linkedin'].forEach(src => { if (W[src + '__posts'] && W[src + '__posts'].size === 's') return; });
 Object.keys(CH_PAGES).forEach(src => { TEAM_DEFAULT.push(SEC(CH_PAGES[src][0], 'Read from ' + CH_PAGES[src][0] + ' each month, or typed in on the Google Ads section.')); CH_PAGES[src][1].forEach(([t, c]) => TEAM_DEFAULT.push([t, c === 12 ? 'xl' : c >= 8 ? 'l' : 's', null, c])); });
+/* The newer networks get a page in a report once they have numbers (they are not in the team default). */
+Object.assign(CH_PAGES, {
+  youtube_ads: ['YouTube Ads', [['youtube_ads__spend', 4], ['youtube_ads__videoViews', 4], ['youtube_ads__conversions', 4], ['youtube_ads__clicks', 4], ['youtube_ads__ctr', 4], ['youtube_ads__cpr', 4], ['youtube_ads__results_campaign', 8], ['youtube_ads__months', 4]]],
+  linkedin_ads: ['LinkedIn Ads', [['linkedin_ads__spend', 4], ['linkedin_ads__reach', 4], ['linkedin_ads__conversions', 4], ['linkedin_ads__clicks', 4], ['linkedin_ads__ctr', 4], ['linkedin_ads__cpr', 4], ['linkedin_ads__results_campaign', 8], ['linkedin_ads__months', 4]]],
+  x_ads: ['X Ads', [['x_ads__spend', 4], ['x_ads__reach', 4], ['x_ads__conversions', 4], ['x_ads__clicks', 4], ['x_ads__ctr', 4], ['x_ads__cpr', 4], ['x_ads__results_campaign', 8], ['x_ads__months', 4]]],
+  youtube: ['YouTube', [['youtube__followers', 4], ['youtube__newFollowers', 4], ['youtube__videoViews', 4], ['youtube__engagement', 4], ['youtube__watchMinutes', 4], ['youtube__engrate', 4], ['youtube__growth', 6], ['youtube__reach_months', 6], ['youtube__posts', 12]]],
+  x: ['X', [['x__followers', 4], ['x__newFollowers', 4], ['x__impressions', 4], ['x__engagement', 4], ['x__clicks', 4], ['x__engrate', 4], ['x__growth', 6], ['x__reach_months', 6], ['x__posts', 12]]]
+});
 /* Items for one channel page, placed from y (free layout). */
 function chPageItems(src, y){
   const P = CH_PAGES[src]; if (!P) return [];
@@ -4493,7 +4515,7 @@ function addTeamChannelPages(c){
   if (!t.items.some(i => /^facebook__/.test(i.type))){
     const positioned = t.items.length && t.items.every(i => i.y != null && isFinite(i.y));
     let y = positioned ? Math.max(...t.items.map(i => i.y + i.h)) + GAP : 0;
-    Object.keys(CH_PAGES).forEach(src => { const its = chPageItems(src, y); if (!positioned) its.forEach(i => { delete i.x; delete i.y; }); its.forEach(i => t.items.push(i)); if (positioned) y = Math.max(...its.map(i => i.y + i.h)) + GAP; });
+    Object.keys(CH_PAGES).filter(src => ['google_ads', 'meta_ads', 'facebook', 'instagram', 'linkedin'].indexOf(src) > -1).forEach(src => { const its = chPageItems(src, y); if (!positioned) its.forEach(i => { delete i.x; delete i.y; }); its.forEach(i => t.items.push(i)); if (positioned) y = Math.max(...its.map(i => i.y + i.h)) + GAP; });
   }
   persist(c, 'team');
   return true;

@@ -151,7 +151,7 @@ function addButton(){
   b.title = 'SEO team tracker: who’s working on what';
   b.setAttribute('aria-pressed', 'false');
   b.innerHTML = ICON + '<span class="l">Team tracker</span>';
-  const after = sub.querySelector('.os-sub-b[data-sub="gbp"]');
+  const after = sub.querySelector('.os-sub-b[data-sub="serp"]') || sub.querySelector('.os-sub-b[data-sub="gbp"]');   /* Clients · GBP Tracker · Live SERP · Team tracker · Baseboard */
   if (after && after.nextSibling) sub.insertBefore(b, after.nextSibling); else sub.appendChild(b);
   b.addEventListener('click', e => { e.stopPropagation(); toggle(); });
   /* Baseboard (the team's Kanban boards in Basecamp): a shortcut right beside the tracker. With the

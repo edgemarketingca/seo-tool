@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ad copy for review</title>
+<link rel="icon" href="edge-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Merriweather:wght@700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;background:#fff}
+.ap-msg{min-height:100vh;display:grid;place-items:center;padding:24px;font:16px/1.6 "Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:#333F48;background:#F4F6F8}
+.ap-msg div{max-width:460px;text-align:center;background:#fff;border-radius:18px;padding:34px 30px;box-shadow:0 20px 50px -30px rgba(0,0,0,.35)}
+.ap-msg img{height:38px;margin-bottom:18px}
+.ap-msg h1{font:700 22px Montserrat,"Segoe UI",sans-serif;margin:0 0 8px;color:#004851}
+.ap-msg p{margin:0;color:#5b6873}
+.ap-tabs{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid #d5dde4}
+.ap-tabs .in{max-width:1180px;margin:0 auto;display:flex;gap:6px;align-items:center;padding:10px max(3vw,16px);overflow-x:auto}
+.ap-tabs button{flex:none;border:0;background:none;font:600 14.5px Montserrat,"Segoe UI",sans-serif;color:#333F48;padding:10px 16px;border-radius:999px;cursor:pointer}
+.ap-tabs button:hover{background:#EEF2F6}
+.ap-tabs button.on{background:#004851;color:#fff}
+.ap-tabs .sp{flex:1}
+.ap-tabs a{flex:none;font:600 13.5px Montserrat,"Segoe UI",sans-serif;color:#fff;background:#E87722;border-radius:999px;padding:9px 14px;text-decoration:none}
+.ap-jump{display:flex;gap:4px;flex-wrap:wrap}
+.ap-jump a{background:none;color:#5b6873;padding:8px 10px}
+.ap-jump a:hover{background:#EEF2F6}
+.ap-pane[hidden]{display:none}
+.ap-reply{max-width:1180px;margin:0 auto;padding:0 max(3vw,16px) 30px;color:#5b6873;font:14px/1.6 "Open Sans",system-ui,sans-serif}
+</style>
+</head>
+<body>
+<div id="root"><div class="ap-msg" data-loading><div><img src="edge-logo.png" alt="EDGE Marketing &amp; Design"><h1>Loading…</h1><p>Getting the latest copy.</p></div></div></div>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="creative-view.js?v=1"></script>
+<script>
+/* The page a client opens to review ads or posts: publicViews/creative-<token>, written by the tool
+   (creative.js) when the team makes or updates the link. Two tabs: Content (the words, to read and
+   approve) and Previews (each ad or post as it will look once it is live). Images are their own
+   documents (publicViews/cimg-<token>-<image id>). The link stops working when the team turns it off,
+   makes a new one, or when it reaches its expiry date. */
+(function(){
+  const root = document.getElementById('root');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+  const msg = (h, p) => { root.innerHTML = '<div class="ap-msg"><div><img src="edge-logo.png" alt="EDGE Marketing &amp; Design"><h1>' + esc(h) + '</h1><p>' + esc(p) + '</p></div></div>'; };
+  const id = new URLSearchParams(location.search).get('c') || '';
+  if (!/^creative-[a-f0-9]{24,64}$/.test(id)){ msg('Link not found', 'This link is missing part of its address. Please ask EDGE Marketing for the link again.'); return; }
+  if (!window.CRV){ msg('This page could not load', 'Please refresh, or ask EDGE Marketing for help.'); return; }
+  let db = null;
+  try{
+    firebase.initializeApp({apiKey: "AIzaSyA94BzMWcwqlK9Bpmclw6l0hSDiyPhQ_AA", authDomain: "serp-79020.firebaseapp.com", projectId: "serp-79020",
+      storageBucket: "serp-79020.firebasestorage.app", messagingSenderId: "760216876354", appId: "1:760216876354:web:27c96045159c7920af44db"});
+    db = firebase.firestore();
+  }catch(e){ db = null; }
+  if (!db){ msg('No connection', 'This page needs an internet connection to load.'); return; }
+  let shown = false;   /* once the plan is on screen, nothing replaces it with an error */
+  const GONE = 'This link is no longer available. Please ask EDGE Marketing for the current link.';
+  (async () => {
+    /* a busy or shaky connection gets a few more tries before the page gives up */
+    let snap = null, lastErr = null;
+    for (let i = 0; i < 4 && !snap; i++){
+      try{ snap = await db.collection('publicViews').doc(id).get(); }catch(e){ lastErr = e; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+    }
+    if (!snap) throw lastErr || new Error('no answer');
+    if (!snap.exists){ msg('Link not available', GONE); return; }
+    const v = snap.data() || {};
+    if (v.type === 'revoked'){ msg('Link turned off', GONE); return; }
+    if (v.type !== 'creative'){ msg('Link not available', GONE); return; }
+    if (v.expiresAt && Number(v.expiresAt) < Date.now()){ msg('This link has expired', 'It was set to stop working on ' + new Date(Number(v.expiresAt)).toLocaleDateString('en-CA', {month: 'long', day: 'numeric', year: 'numeric'}) + '. Please ask EDGE Marketing for a new link.'); return; }
+    let doc = {};
+    try{ doc = JSON.parse(v.payload || '{}') || {}; }catch(e){ msg('This link is not set up correctly', 'Please ask EDGE Marketing for help.'); return; }
+    /* images: each in its own document; only ids the plan uses, only data images */
+    const imgs = {};
+    const ids = new Set(); (doc.items || []).forEach(it => (Array.isArray(it.images) ? it.images : []).forEach(x => ids.add(String(x)))); if (doc.brand && doc.brand.avatar) ids.add(String(doc.brand.avatar));
+    await Promise.all(Array.from(ids).filter(x => /^[\w-]{4,60}$/.test(x)).slice(0, 80).map(async x => {
+      try{ const d = await db.collection('publicViews').doc('cimg-' + id.slice(9) + '-' + x).get(); const u = d.exists ? String((d.data() || {}).data || '') : ''; if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(u)) imgs[x] = u; }catch(e){}
+    }));
+    const o = {img: x => imgs[x] || '', logo: 'edge-logo.png', status: v.expiresAt ? 'Link open until ' + new Date(Number(v.expiresAt)).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) : ''};
+    const word = doc.kind === 'post' ? 'Posts' : 'Ads';
+    document.title = (doc.clientName ? doc.clientName + ' · ' : '') + (doc.title || CRV.kindLabel(doc));
+    const st = document.createElement('style'); st.textContent = CRV.css; document.head.appendChild(st);
+    const items = Array.isArray(doc.items) ? doc.items : [];
+    root.innerHTML = '<div class="crv">' + CRV.header(doc, o) +
+      '<nav class="ap-tabs"><div class="in"><button type="button" class="on" data-t="content">Content</button><button type="button" data-t="previews">' + word + ' preview</button>' +
+      '<span class="ap-jump" data-jump>' + items.map((it, i) => '<a href="#item-' + (i + 1) + '">' + (doc.kind === 'post' ? 'Post ' : 'Ad ') + (i + 1) + '</a>').join('') +
+      ((doc.targeting && doc.kind !== 'post') ? '<a href="#targeting">Targeting</a>' : '') + (Array.isArray(doc.timeline) && doc.timeline.length ? '<a href="#timeline">Timeline</a>' : '') + (doc.needed && (doc.needed.items || []).length ? '<a href="#needed">Needed from you</a>' : '') + '</span>' +
+      '<span class="sp"></span>' + (CRV.safeUrl(doc.docUrl) ? '<a href="' + esc(CRV.safeUrl(doc.docUrl)) + '" target="_blank" rel="noopener">Strategy doc</a>' : '') + '</div></nav>' +
+      '<div class="ap-pane" data-p="content">' + CRV.content(doc, o) + '</div>' +
+      '<div class="ap-pane" data-p="previews" hidden>' + CRV.previews(doc, o) + '</div>' +
+      '<p class="ap-reply">To approve, or to ask for changes, reply to the message this link came with.' + (v.publishedAt ? ' Last updated ' + esc(new Date(Number(v.publishedAt)).toLocaleDateString('en-CA', {month: 'long', day: 'numeric', year: 'numeric'})) + '.' : '') + '</p>' +
+      CRV.footer(doc) + '</div>';
+    shown = true;
+    const tabs = root.querySelectorAll('[data-t]'), panes = root.querySelectorAll('[data-p]'), jump = root.querySelector('[data-jump]');
+    const show = t => { tabs.forEach(b => b.classList.toggle('on', b.dataset.t === t)); panes.forEach(p => { p.hidden = p.dataset.p !== t; }); if (jump) jump.style.display = t === 'content' ? '' : 'none'; try{ history.replaceState(null, '', '#' + t); }catch(e){} };
+    tabs.forEach(b => b.addEventListener('click', () => { show(b.dataset.t); window.scrollTo({top: root.querySelector('.ap-tabs').offsetTop, behavior: 'smooth'}); }));
+    if (location.hash === '#previews') show('previews');
+  })().catch(e => { try{ console.warn('approve', e); }catch(x){} if (!shown) msg('This page could not load', 'Please refresh in a moment, or ask EDGE Marketing for the link again.'); else try{ console.warn('approve', e); }catch(x){} });
+})();
+</script>
+</body>
+</html>

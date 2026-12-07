@@ -83,7 +83,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="ai-visibility.js?v=20261203c"></script>
 <script src="ai-report2.js?v=15"></script>
-<script src="reports.js?v=20261204a"></script>
+<script src="reports.js?v=20261204b"></script>
 <script src="aa-mirror.js?v=6"></script>
 <script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>
@@ -150,7 +150,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
     /* Paid ads and social media: numbers only, forced to numbers; text kept as text. */
     const chanStored = (() => { const raw = parse(view.chan, null); if (!raw || typeof raw !== 'object') return null; const out = {};
       const clean = v => Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.keys(v).slice(0, 400).reduce((o, k) => (o[k] = clean(v[k]), o), {}) : typeof v === 'number' ? (isFinite(v) ? v : 0) : String(v == null ? '' : v).slice(0, 500);
-      ['google_ads', 'meta_ads', 'facebook', 'instagram', 'linkedin'].forEach(k => { if (Array.isArray(raw[k])) out[k] = clean(raw[k]); }); return out; })();
+      ['google_ads', 'meta_ads', 'youtube_ads', 'linkedin_ads', 'x_ads', 'facebook', 'instagram', 'linkedin', 'youtube', 'x'].forEach(k => { if (Array.isArray(raw[k])) out[k] = clean(raw[k]); }); return out; })();
     /* AgencyAnalytics numbers (aa-mirror.js), by month: numbers kept as numbers, text as short text. */
     const aaStored = (() => { const raw = parse(view.aa, null); if (!raw || typeof raw !== 'object' || !raw.months || typeof raw.months !== 'object') return null;
       const clean = (v, d) => d > 6 ? null : Array.isArray(v) ? v.slice(0, 500).map(x => clean(x, d + 1)) : v && typeof v === 'object' ? Object.keys(v).slice(0, 600).reduce((o, k) => (o[String(k).slice(0, 300)] = clean(v[k], d + 1), o), {}) : typeof v === 'number' ? (isFinite(v) ? v : 0) : typeof v === 'boolean' ? v : String(v == null ? '' : v).slice(0, 500);

@@ -2,7 +2,7 @@
    MONTHLY CLAUDE CHECKS (due on the 26th)
 
    Some numbers can only be read by Claude in the team's Chrome: Google Ads,
-   Meta Ads Manager, Facebook / Instagram / LinkedIn, Search Console's AI
+   the social ad managers (Meta, YouTube, LinkedIn, X), the social pages, Search Console's AI
    report, and AgencyAnalytics while it is still running. Each of those is a
    "check" that is due on the 26th of every month.
 
@@ -66,25 +66,34 @@ const JOBS = {
       'For each account, read ' + monthName(lastMonth()) + ' (full month) and ' + monthName(thisMonth()) + ' so far: impressions, clicks, conversions, cost (spend), phone calls; the campaigns table (name, cost, clicks, impressions, conversions); conversion actions (name, conversions); top keywords (keyword, clicks, impressions, cost, conversions); top search terms (term, clicks, impressions, conversions); daily rows if easy to export. Note any account warnings (suspended, limited by budget, policy).',
       'Save each account in the tool tab with ' + fmtPayload + ' using source "google_ads", both months in "months". A month sent again replaces itself; other months stay. Accounts are linked to clients by name.'
     ]; }},
-  meta: {t: 'Paid Social (Meta Ads)', d: 'Facebook and Instagram ads: spend, reach, impressions, link clicks, results and campaigns.', src: ['meta_ads'],
+  meta: {t: 'Social ads', d: 'Facebook & Instagram (Meta), YouTube, LinkedIn and X ads: spend, reach, impressions, clicks, results and campaigns, for every client set up under Social.', src: ['meta_ads', 'youtube_ads', 'linkedin_ads', 'x_ads'],
     targets(){
-      const ch = CH(), acc = ch ? ch.list('meta_ads').map(a => { const c = ch.link(a); return '- ' + a.name + ' (' + a.id + ')' + (c ? ' → client "' + c.name + '"' : ''); }) : [];
-      return acc.concat(clients().filter(c => c.paidSocialOn).map(c => '- ' + c.name + ': runs paid social'));
+      const ch = CH(), out = [];
+      let T = []; try{ T = window.EDGE_DS && EDGE_DS.analysisTargets ? EDGE_DS.analysisTargets() : []; }catch(e){}
+      const where = {meta: 'Meta Ads Manager', youtube: 'Google Ads (video campaigns)', linkedin: 'LinkedIn Campaign Manager', x: 'X Ads'};
+      T.filter(t => t.paidSocial && t.paidSocial.on).forEach(t => {
+        out.push('- ' + t.name + ': ' + Object.keys(t.paidSocial.networks).map(k => { const n = t.paidSocial.networks[k]; return where[k] + (n.account ? ' account ' + n.account : ' (find the account by the client’s name)') + (n.business ? ', business ' + n.business : ''); }).join('; ') + (t.note ? ' · note: ' + t.note : ''));
+      });
+      if (ch) ['meta_ads', 'youtube_ads', 'linkedin_ads', 'x_ads'].forEach(src => ch.list(src).forEach(a => { const c = ch.link(a); if (!c || !T.some(t => t.id === c.id && t.paidSocial && t.paidSocial.on)) out.push('- ' + a.name + ' (' + src + ', ' + a.id + ')' + (c ? ' → client "' + c.name + '"' : ' → not linked to a client yet')); }));
+      return out;
     },
     how(){ return [
-      'Open Meta Ads Manager (adsmanager.facebook.com) and go through every ad account the team can see.',
-      'For each, read ' + monthName(lastMonth()) + ' and ' + monthName(thisMonth()) + ' so far: amount spent, reach, impressions, link clicks, results; and the campaigns (name, spent, reach, link clicks, results).',
-      'Save with ' + fmtPayload + ' using source "meta_ads".'
+      'Read the FULL month of ' + monthName(lastMonth()) + ', plus ' + monthName(thisMonth()) + ' so far. This is due on the 26th; if you run it later (even early next month), still read every complete month that is missing, so nothing is skipped.',
+      'Go slowly, one client and one network at a time, and check each number on screen before saving. Read only: never change a campaign, budget or setting.',
+      'Facebook & Instagram: Meta Ads Manager (adsmanager.facebook.com), switch to the client’s ad account (use the account ID below; the business portfolio switcher is top left). YouTube: Google Ads (ads.google.com), the client’s account, Campaigns filtered to Video. LinkedIn: Campaign Manager (linkedin.com/campaignmanager), the account below. X: ads.x.com, the account below.',
+      'For each account read: amount spent, reach (YouTube: views), impressions, link clicks, results (the campaign’s goal: leads, purchases, landing page views…), and the campaigns table (name, spent, reach or views, clicks, results).',
+      'Save each account in the tool tab with ' + fmtPayload + ' using source "meta_ads", "youtube_ads", "linkedin_ads" or "x_ads", id = the ad account ID, clientName = the client. Both months go in "months"; a month sent again replaces itself, months older than 6 are dropped.'
     ]; }},
-  social: {t: 'Social media', d: 'Facebook, Instagram and LinkedIn for every client: followers, new followers, reach, impressions, engagement, posts and the top posts.', src: ['facebook', 'instagram', 'linkedin'],
+  social: {t: 'Social media', d: 'Facebook, Instagram, YouTube, LinkedIn and X pages for every client (the ones EDGE posts for and the ones EDGE runs ads for): followers, reach, impressions, engagement, posts and the top posts.', src: ['facebook', 'instagram', 'youtube', 'linkedin', 'x'],
     targets(){
       let T = []; try{ T = window.EDGE_DS && EDGE_DS.analysisTargets ? EDGE_DS.analysisTargets() : []; }catch(e){}
-      return T.filter(t => Object.keys(t.social || {}).length).map(t => '- ' + t.name + ': ' + Object.keys(t.social).map(k => k + ' ' + t.social[k]).join(', '));
+      return T.filter(t => Object.keys(t.social || {}).length).map(t => '- ' + t.name + ': ' + Object.keys(t.social).map(k => k + ' ' + t.social[k]).join(', ') + (t.note ? ' · note: ' + t.note : ''));
     },
     how(){ return [
-      'For each client below, open each listed page in another tab with the team’s access (Meta Business Suite insights for Facebook and Instagram, the LinkedIn page’s analytics).',
-      'Read ' + monthName(lastMonth()) + ' and ' + monthName(thisMonth()) + ' so far. Facebook: followers (end of month), newFollowers, reach, impressions, engagement, posts, pageViews, videoViews. Instagram: followers, newFollowers, reach, impressions, engagement, posts, profileViews, websiteClicks. LinkedIn: followers, newFollowers, impressions, clicks, engagement, posts. Plus up to 6 topPosts each: {date, text, reach (or impressions), engagement, url}.',
-      'Save each network with ' + fmtPayload + ' using source "facebook", "instagram" or "linkedin", id = the page id or handle, clientName = the client.'
+      'Read the FULL month of ' + monthName(lastMonth()) + ', plus ' + monthName(thisMonth()) + ' so far. Due on the 26th; if you run it later, still read every complete month that is missing.',
+      'Go slowly: one client, one network at a time, with the team’s access. Facebook and Instagram: Meta Business Suite → Insights (business.facebook.com). YouTube: YouTube Studio → Analytics for the channel. LinkedIn: the company page → Analytics. X: analytics on the profile (x.com/i/account_analytics or the post analytics).',
+      'Facebook: followers (end of month), newFollowers, reach, impressions, engagement, posts, pageViews, videoViews. Instagram: followers, newFollowers, reach, impressions, engagement, posts, profileViews, websiteClicks. YouTube: followers (= subscribers), newFollowers, impressions, videoViews, engagement, posts (= videos published), watchMinutes. LinkedIn: followers, newFollowers, impressions, clicks, engagement, posts. X: followers, newFollowers, impressions, engagement, clicks, posts. For every network also topPosts: up to 5 [{date, text, reach or impressions or videoViews, engagement, url, image}].',
+      'Save each network with ' + fmtPayload + ' using source "facebook", "instagram", "youtube", "linkedin" or "x", id = the page id or handle, clientName = the client. Months older than 6 are dropped.'
     ]; }},
   aivis: {t: 'AI visibility', d: 'Google AI Overviews and AI Mode impressions from Search Console (Google shows them on screen only), for every client. The tracker pulls GA4 and runs the AI Overview checks on the 27th by itself.', src: [],
     targets(){ return clients().filter(c => c.website).map(c => '- ' + c.name + ': ' + String(c.website).replace(/^https?:\/\//, '').replace(/\/$/, '')); },
