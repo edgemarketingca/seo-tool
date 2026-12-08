@@ -1036,7 +1036,11 @@ button.rp-lead{cursor:pointer;} button.rp-lead:hover{border-color:#b8c2cc;}
 .rp-ph{border:1.5px dashed rgba(23,22,20,.22) !important;background:rgba(23,22,20,.025) !important;border-radius:6px !important;box-shadow:none !important;animation:none !important;
   transition:left .2s cubic-bezier(.22,.61,.36,1),top .2s cubic-bezier(.22,.61,.36,1),width .2s cubic-bezier(.22,.61,.36,1),height .2s cubic-bezier(.22,.61,.36,1) !important;}
 .rp-ph.rz{z-index:24;background:transparent !important;}
-body.rp-moving .rp-grid.free > .rp-w:not(.moving),body.rp-resizing .rp-grid.free > .rp-w:not(.resizing){transition:left .28s cubic-bezier(.22,.61,.36,1),top .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1),height .28s cubic-bezier(.22,.61,.36,1) !important;}
+body.rp-moving .rp-grid.free > .rp-w:not(.moving){transition:left .28s cubic-bezier(.22,.61,.36,1),top .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1),height .28s cubic-bezier(.22,.61,.36,1) !important;}
+/* While a widget is resized the others are moved by layoutFlip (on the compositor), not by CSS transitions */
+body.rp-resizing .rp-grid.free > .rp-w:not(.resizing),html body.rp-resizing.pm-on .rp-grid.free > .rp-w:not(.sec):not(.bare):not(.moving):not(.resizing){transition:none !important;}
+/* no hover lift on the widgets you pass over while resizing or moving one (they would pop 3px up under the edge) */
+html body.pm-on.rp-resizing .rp-w:not(.sec):not(.bare):not(.moving):not(.resizing):hover,html body.pm-on.rp-moving .rp-w:not(.sec):not(.bare):not(.moving):not(.resizing):hover{translate:none !important;}
 .rp.editing .rp-rz.se{opacity:.55;transition:opacity .2s;}
 .rp.editing .rp-w:hover .rp-rz.se,.rp-w.resizing .rp-rz.se{opacity:1;}
 .rp-rzbadge{transition:opacity .2s;}
@@ -4727,7 +4731,7 @@ const SIZES = [['s', 'Quarter'], ['m', 'Third'], ['l', 'Half'], ['xl', 'Full wid
 const colsOf = it => Math.max(2, Math.min(12, Number(it.cols) || SIZE_COLS[it.size] || 6));
 const newItem = (type, size, cfg) => ({id: uid(), type, size: size || (W[type] && W[type].size) || 'l', cfg: cfg || {}});
 /* A widget's own layout fields, as saved and as copied to the client report. */
-const layoutOf = it => { const o = {id: it.id, type: it.type, size: it.size}; if (it.cols) o.cols = it.cols; if (it.h) o.h = it.h;
+const layoutOf = it => { const o = {id: it.id, type: it.type, size: it.size}; if (it.cols) o.cols = it.cols; if (it.h) o.h = it.h; if (it.f2) o.f2 = 1;
   if (it.x != null && it.y != null && isFinite(it.x) && isFinite(it.y)){ o.x = it.x; o.y = it.y; } return o; };
 /* A team widget copied to the client report: same size, placed at the end of the client layout (its own place there). */
 const copyOf = it => { const o = layoutOf(it); delete o.x; delete o.y; return o; };
@@ -4758,6 +4762,11 @@ function normPos(it){
   it.cols = Math.max(1, Math.min(12, Math.round(Number(it.cols) || SIZE_COLS[it.size] || 6)));
   it.h = Math.max(60, Math.min(4000, Math.round(Number(it.h) || defH(it))));
   if (FX_MIN[it.type]){ it.h = Math.max(it.h, FX_MIN[it.type][0]); it.cols = Math.max(it.cols, FX_MIN[it.type][1]); }
+  /* Repair, once per widget (f2): until Dec 8 2026 the auto-fit could run while a report was hidden (another tab
+     in front of it), measure every widget as 0px and save it at the 120px floor (and later fits kept it there, its chart
+     drawn to fit 120px). Such a widget goes back to its normal height and is fitted once more (rf) to what it
+     really shows, shrinking too. f2 is saved with the widget, so this happens once. */
+  if (!it.f2){ if (it.h === 120 && !/^(section|cover|embed|text)$/.test(it.type)){ it.h = defH(it); delete it.af; it.rf = 1; } it.f2 = 1; }
   if (hasPos(it)){ it.x = Math.max(0, Math.min(12 - it.cols, Math.round(Number(it.x)))); it.y = Math.max(0, Math.round(Number(it.y))); }
 }
 /* Widgets without a place yet go after the placed ones, left to right, row by row. */
@@ -4955,6 +4964,28 @@ function renderBoard(root, o){
     grid.style.height = items.length ? (Math.max(sb, ...items.map(i => i.y + i.h)) + 4) + 'px' : '';
   };
   function layoutAll(){ const L = isPaged() ? pageLayout() : null; const byId = {}; grid.querySelectorAll(':scope > .rp-w').forEach(e => { byId[e.dataset.id] = e; }); items.forEach(it => place(byId[it.id], it, L)); setGridH(); }
+  /* Lay out again and let every widget that moved glide there from where it is on screen right now (FLIP, on
+     the compositor, so it stays smooth and a move that changes mid-way just bends towards the new spot).
+     A small straight-down or straight-up shift (what sits under a widget whose height is being dragged)
+     follows at once instead, so it moves with the edge rather than trailing behind it. */
+  function layoutFlip(){
+    const els = Array.from(grid.querySelectorAll(':scope > .rp-w:not(.resizing):not(.moving)'));
+    if (RMq() || !els.length || !Element.prototype.animate){ layoutAll(); return; }
+    /* where each is on screen now (mid-glide included), and where its layout box is (offsets ignore transforms) */
+    const before = els.map(e => e.getBoundingClientRect()), box = els.map(e => e.offsetLeft + '|' + e.offsetTop + '|' + e.offsetWidth);
+    layoutAll();
+    const z = zk() || 1;
+    els.forEach((e, k) => {
+      if (e.offsetLeft + '|' + e.offsetTop + '|' + e.offsetWidth === box[k]) return;   /* not moved by this change: a glide under way carries on */
+      if (e._fl){ e._fl.cancel(); e._fl = null; }
+      const a = before[k], b = e.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) < .5 && Math.abs(dy) < .5) return;
+      if (Math.abs(dx) < .5 && Math.abs(a.width - b.width) < .5 && Math.abs(dy) <= 48 * z) return;
+      e._fl = e.animate([{transform: 'translate(' + (dx / z) + 'px,' + (dy / z) + 'px)'}, {transform: 'none'}], {duration: 280, easing: 'cubic-bezier(.22,.61,.36,1)'});
+      e._fl.onfinish = () => { e._fl = null; };
+    });
+  }
   /* A cover page fills its whole page, unless someone has sized it by hand (hm). */
   /* The cover and the SEO keyword report fill the rest of their page (under the page title), unless sized by hand (hm). */
   const PAGE_FILL = {cover: 1, kw_public: 1};
@@ -5246,13 +5277,18 @@ function renderBoard(root, o){
   if ((o.autoFit || aa) && free){
     let fitT = 0;
     const scaleOf = el => { const r = el.getBoundingClientRect().height; return el.offsetHeight ? r / el.offsetHeight : 1; };
+    /* A report drawn while hidden (behind another tab) measures every widget as 0px: never fit then,
+       fit once it is on screen instead. */
+    let hiddenSkip = false;
+    const shown = () => !!(grid.isConnected && grid.offsetParent && grid.offsetHeight && grid.getBoundingClientRect().width);
     const fitPass = () => {
+      if (!shown()){ hiddenSkip = true; return; }
       let changed = false;
       items.forEach(it => {
         if (!it || /^(section|cover|embed|text)$/.test(it.type)) return;
         if (PAGE_FILL[it.type] && !it.hm && isPaged()) return;   /* fills the rest of its page, unless sized by hand */
-        const el = elOf(it); if (!el) return;
-        const body = el.querySelector('[data-body]'); if (!body || !body.children.length) return;
+        const el = elOf(it); if (!el || !el.offsetParent || !el.offsetHeight) return;
+        const body = el.querySelector('[data-body]'); if (!body || !body.children.length || !body.getBoundingClientRect().height) return;
         if (body.classList.contains('rp-stale') || body.querySelector('.rp-load,.aiv-spin')) return;
         if (body.querySelector(':scope > .rp-err, :scope > .aiv-msg')) return;
         const z = scaleOf(el) || 1, br = body.getBoundingClientRect();
@@ -5260,6 +5296,11 @@ function renderBoard(root, o){
         const pad = parseFloat(getComputedStyle(body).paddingBottom) || 0;
         const need = Math.ceil((el.offsetHeight - body.clientHeight + bottom + pad + 6) / SNAP) * SNAP;
         const kpi = !!body.querySelector('.rp-kpis') || !!(W[it.type] && W[it.type].grow);
+        if (it.rf){   /* a widget the hidden-report bug had squashed: fit it to what it shows, once, either way */
+          delete it.rf; it.af = 1; changed = true;
+          if (!body.querySelector('.rp-chwrap.fill') && !body.querySelector('.aiv-scroll')){ const rh = Math.max(120, Math.min(4000, need)); if (Math.abs(rh - it.h) >= SNAP) it.h = rh; }
+          return;
+        }
         if (kpi && need > it.h + 2){ it.h = Math.min(4000, need); it.af = 1; changed = true; return; }
         if (it.af || body.querySelector('.rp-chwrap.fill') || body.querySelector('.aiv-scroll')) { if (!it.af){ it.af = 1; changed = true; } return; }
         const nh = Math.max(120, Math.min(4000, need));
@@ -5296,6 +5337,8 @@ function renderBoard(root, o){
     const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(() => { if (!grid.isConnected) return; if (busy()) return fitSoon(); fitPass(); }, 700); };
     new MutationObserver(fitSoon).observe(grid, {childList: true, subtree: true});
     setTimeout(() => { if (grid.isConnected) fitPass(); }, 900);
+    /* skipped while hidden: fit as soon as the report is on screen */
+    if (window.ResizeObserver) new ResizeObserver(() => { if (hiddenSkip && shown()){ hiddenSkip = false; fitSoon(); } }).observe(grid);
   }
 
   /* Placeholder showing where a widget being moved will land. */
@@ -5392,7 +5435,8 @@ function renderBoard(root, o){
     const c0 = it.cols, h0 = it.h;
     let moved = false;
     const badge = document.createElement('div'); badge.className = 'rp-rzbadge'; el.appendChild(badge);
-    const show = () => { badge.textContent = it.cols + ' of 12 wide · ' + it.h + 'px tall'; };
+    const snapH = h => Math.max(80, Math.min(4000, Math.round(h / SNAP) * SNAP));
+    const show = () => { badge.textContent = it.cols + ' of 12 wide · ' + snapH(it.h) + 'px tall'; };
     el.classList.add('resizing'); document.body.classList.add('rp-resizing'); grid.classList.add('rp-guides'); show();
     /* The widget follows the pointer pixel by pixel; a faint outline shows the size it
        will settle on (whole columns, 10 px steps), and on release it glides into it. */
@@ -5406,15 +5450,17 @@ function renderBoard(root, o){
       if (dir !== 's') el.style.width = w + 'px';
       if (dir !== 'e') el.style.height = hpx + 'px';
       let c = it.cols, hh = it.h;
-      if (dir !== 's') c = Math.max(1, Math.min(12 - it.x, Math.round((w + GAP) / (colW + GAP))));
-      if (dir !== 'e') hh = Math.max(80, Math.min(4000, Math.round(hpx / SNAP) * SNAP));
+      /* columns change only once the edge is well past the halfway point, so a pointer resting near a boundary doesn't flick the neighbours back and forth */
+      if (dir !== 's'){ const raw = (w + GAP) / (colW + GAP); if (Math.abs(raw - it.cols) > 0.62) c = Math.max(1, Math.min(12 - it.x, Math.round(raw))); }
+      /* height follows the pointer to the pixel while dragging (what sits below moves with the edge); it snaps to 10 px on release */
+      if (dir !== 'e') hh = Math.max(80, Math.min(4000, Math.round(hpx)));
       if (c !== it.cols || hh !== it.h){
         it.cols = c; it.h = hh;
         items.forEach((x, i) => { if (x !== it){ x.x = snap[i].x; x.y = snap[i].y; x.cols = snap[i].cols; } });
         makeRoom(it, c0, h0);
         compact(items, it);
-        layoutAll();
-        if (ph) place(ph, it);
+        layoutFlip();
+        if (ph) place(ph, Object.assign({}, it, {h: snapH(it.h)}));
         show();
       }
       /* the contents follow the new size as you drag (a few times a second, not every frame) */
@@ -5431,12 +5477,13 @@ function renderBoard(root, o){
       setTimeout(() => { try{ el.dispatchEvent(new Event('rp-rescale')); }catch(e){} }, 340);
       setTimeout(() => el.classList.remove('rp-settling'), 320);
       el.classList.remove('resizing'); document.body.classList.remove('rp-resizing'); badge.remove();
+      if (moved && it.h !== snapH(it.h)){ it.h = snapH(it.h); compact(items, it); layoutFlip(); }
       if (!moved || (it.cols === c0 && it.h === h0)) return;
       if (it.type === 'cover' || it.type === 'kw_public') it.hm = 1;
       const near = Object.keys(SIZE_COLS).find(k => SIZE_COLS[k] === it.cols);
       it.size = near || (it.cols <= 3 ? 's' : it.cols <= 4 ? 'm' : it.cols <= 8 ? 'l' : 'xl');
       items.forEach((x, i) => { if (x !== it && x.cols !== snap[i].cols){ const nk = Object.keys(SIZE_COLS).find(k => SIZE_COLS[k] === x.cols); x.size = nk || (x.cols <= 3 ? 's' : x.cols <= 4 ? 'm' : x.cols <= 8 ? 'l' : 'xl'); const xe = elOf(x); if (xe) applySize(xe, x); } });
-      compact(items, null); items.sort(byPos); layoutAll(); commit();
+      compact(items, null); items.sort(byPos); layoutFlip(); commit();
       const sel = el.querySelector('[data-size]');
       if (sel){ const k = SIZE_COLS[it.size] === it.cols ? it.size : ''; if (!k && !sel.querySelector('option[value=""]')) sel.insertAdjacentHTML('afterbegin', '<option value=""></option>'); const blank = sel.querySelector('option[value=""]'); if (blank) blank.textContent = it.cols + ' of 12'; sel.value = k; }
     };
