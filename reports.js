@@ -4589,7 +4589,8 @@ const DEF_H = {kw_public: 1300, 'aivr_kpi-visits': 360, 'aivr_kpi-conv': 360, 'a
   forms_heatmap: 400, gsc_health: 780, kw_wins: 330, kw_close: 380, kw_pages: 420, gbp_glance: 380, ai_share: 210, forms_inbox: 1180, easyleads_forms: 1150, people: 1100,
   el_kpi: 240, el_channels: 460, el_trend: 380, el_forms: 340, el_location: 340, el_inbox: 1180, forms_catalog: 640,
   ai_kpis: 250, ai_summary: 300, ai_growth: 330, ai_quality: 260, ai_monthly: 440, aio_trend: 360, aio_gaps: 440, aio_competitors: 400, aio_pages: 380, aio_history: 520};
-const defH = it => it.type === 'embed' ? Math.max(200, Math.min(2400, Number((it.cfg || {}).height) || 600)) + 70 : (DEF_H[it.type] || (W[it.type] && W[it.type].h0) || 360);
+/* AgencyAnalytics widgets fill whatever height they get: their default follows AgencyAnalytics' 80px rows (a number tile 3 rows, the rest 5). */
+const defH = it => it.type === 'aa' ? (/stat/.test(String((it.cfg || {}).wt || '')) ? 224 : 384) : it.type === 'embed' ? Math.max(200, Math.min(2400, Number((it.cfg || {}).height) || 600)) + 70 : (DEF_H[it.type] || (W[it.type] && W[it.type].h0) || 360);
 
 /* ---------- what each widget looks like: source marks, icon, accent ---------- */
 const GMETA = {
@@ -4731,7 +4732,7 @@ const SIZES = [['s', 'Quarter'], ['m', 'Third'], ['l', 'Half'], ['xl', 'Full wid
 const colsOf = it => Math.max(2, Math.min(12, Number(it.cols) || SIZE_COLS[it.size] || 6));
 const newItem = (type, size, cfg) => ({id: uid(), type, size: size || (W[type] && W[type].size) || 'l', cfg: cfg || {}});
 /* A widget's own layout fields, as saved and as copied to the client report. */
-const layoutOf = it => { const o = {id: it.id, type: it.type, size: it.size}; if (it.cols) o.cols = it.cols; if (it.h) o.h = it.h; if (it.f2) o.f2 = 1;
+const layoutOf = it => { const o = {id: it.id, type: it.type, size: it.size}; if (it.cols) o.cols = it.cols; if (it.h) o.h = it.h; if (it.f2) o.f2 = it.f2;
   if (it.x != null && it.y != null && isFinite(it.x) && isFinite(it.y)){ o.x = it.x; o.y = it.y; } return o; };
 /* A team widget copied to the client report: same size, placed at the end of the client layout (its own place there). */
 const copyOf = it => { const o = layoutOf(it); delete o.x; delete o.y; return o; };
@@ -4766,7 +4767,10 @@ function normPos(it){
      in front of it), measure every widget as 0px and save it at the 120px floor (and later fits kept it there, its chart
      drawn to fit 120px). Such a widget goes back to its normal height and is fitted once more (rf) to what it
      really shows, shrinking too. f2 is saved with the widget, so this happens once. */
-  if (!it.f2){ if (it.h === 120 && !/^(section|cover|embed|text)$/.test(it.type)){ it.h = defH(it); delete it.af; it.rf = 1; } it.f2 = 1; }
+  /* An AgencyAnalytics widget has no natural height to fit to (it fills its box): a squashed one (120px), or one the
+     first repair gave a generic 370px, takes AgencyAnalytics' size for its kind instead (f2 = 2). */
+  if (it.type === 'aa' && it.f2 !== 2 && (it.h === 120 || (it.f2 && it.h === 370))){ it.h = defH(it); delete it.af; it.f2 = 2; it.__rep = 1; }
+  else if (!it.f2){ if (it.h === 120 && !/^(section|cover|embed|text)$/.test(it.type)){ it.h = defH(it); delete it.af; it.rf = 1; it.__rep = 1; } it.f2 = 1; }
   if (hasPos(it)){ it.x = Math.max(0, Math.min(12 - it.cols, Math.round(Number(it.x)))); it.y = Math.max(0, Math.round(Number(it.y))); }
 }
 /* Widgets without a place yet go after the placed ones, left to right, row by row. */
@@ -5007,6 +5011,14 @@ function renderBoard(root, o){
     packNew(items);
     compact(items, null);
     items.sort(byPos);
+    saveRepairs();
+  }
+  /* A height the one-time repair put right (normPos marks it __rep) is saved straight away: some widgets are
+     never fitted afterwards, so no fit would save it. */
+  function saveRepairs(){
+    if (!items.some(i => i.__rep)) return;
+    items.forEach(i => { delete i.__rep; });
+    setTimeout(() => { if (!grid.isConnected) return; if (o.onAutoFit) o.onAutoFit(items); else if (o.editable && o.autoFit) commit(); }, 0);
   }
 
   function drawAll(){
@@ -5285,12 +5297,12 @@ function renderBoard(root, o){
       if (!shown()){ hiddenSkip = true; return; }
       let changed = false;
       items.forEach(it => {
-        if (!it || /^(section|cover|embed|text)$/.test(it.type)) return;
+        if (!it || /^(section|cover|embed|text|aa)$/.test(it.type)) return;   /* AgencyAnalytics widgets keep their size: they fill their box */
         if (PAGE_FILL[it.type] && !it.hm && isPaged()) return;   /* fills the rest of its page, unless sized by hand */
         const el = elOf(it); if (!el || !el.offsetParent || !el.offsetHeight) return;
         const body = el.querySelector('[data-body]'); if (!body || !body.children.length || !body.getBoundingClientRect().height) return;
         if (body.classList.contains('rp-stale') || body.querySelector('.rp-load,.aiv-spin')) return;
-        if (body.querySelector(':scope > .rp-err, :scope > .aiv-msg')) return;
+        if (body.querySelector(':scope > .rp-err, :scope > .aiv-msg, .aam-empty')) return;   /* a "no data" note is no size to fit to */
         const z = scaleOf(el) || 1, br = body.getBoundingClientRect();
         let bottom = 0; Array.from(body.children).forEach(c => { const r = c.getBoundingClientRect(); if (r.height) bottom = Math.max(bottom, (r.bottom - br.top) / z); });
         const pad = parseFloat(getComputedStyle(body).paddingBottom) || 0;
@@ -5511,7 +5523,7 @@ function renderBoard(root, o){
     const pin = opt.pin ? items.find(x => x.id === opt.pin.id) : null;
     fitCovers(); items.forEach(normPos); packNew(items);
     if (pin) compact(items, pin);
-    compact(items, null); items.sort(byPos);
+    compact(items, null); items.sort(byPos); saveRepairs();
     const keep = new Set();
     items.forEach(it => {
       keep.add(it.id);
