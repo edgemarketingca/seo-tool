@@ -178,6 +178,7 @@ const cascade = safe(() => {
 });
 document.addEventListener('click', safe(e => {
   if (offApp() || !(e.target.closest && e.target.closest(NAV_SEL))) return;
+  if (e.target.closest('.aab')) return;   /* the report editor's Pages list moves within the report */
   setTimeout(cascade, 50);
   setTimeout(watchList, 120);
 }), true);

@@ -294,11 +294,7 @@ function pages(){
   const onI = (host.querySelector('.aab-pg.on') || {dataset: {}}).dataset.i;
   host.innerHTML = P.length ? P.map((p, i) => '<div class="aab-pg' + (String(i) === onI ? ' on' : '') + '" draggable="true" data-i="' + i + '"><span class="aab-grip">' + I.drag + '</span><button type="button" class="aab-pgn" data-go="' + i + '" title="' + esc(p.label) + ' · ' + (p.items.length - (p.anchor ? 1 : 0)) + ' widgets">' + esc(p.label) + '</button>' +
     (p.anchor ? '<button type="button" class="aab-ib tiny" data-pm="' + i + '" title="Page options">' + I.dots + '</button>' : '') + '</div>').join('') : '<div class="aab-pg-none">No pages yet</div>';
-  host.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
-    const p = P[+b.dataset.go], el = p.anchor ? ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]') : ED.v.querySelector('[data-sheet]');
-    host.querySelectorAll('.aab-pg').forEach(x => x.classList.toggle('on', x === b.parentNode));
-    if (el){ el.scrollIntoView({behavior: RM() ? 'auto' : 'smooth', block: 'start'}); FX().flash(el); }
-  }));
+  host.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goPage(+b.dataset.go)));
   host.querySelectorAll('[data-pm]').forEach(b => b.addEventListener('click', e => pageMenu(P[+b.dataset.pm], e.currentTarget)));
   /* Drag a page to move it and everything on it. */
   let from = -1;
@@ -310,19 +306,71 @@ function pages(){
     row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('over'); const to = +row.dataset.i; if (from < 0 || from === to) return; movePage(P, from, to); });
   });
 }
-/* The page you are reading is marked in the Pages list. */
-let spyT = 0;
-addEventListener('scroll', () => {
-  if (spyT) return;
-  spyT = setTimeout(() => {
-    spyT = 0;
-    const v = ED.v; if (!v || !v.isConnected || !v.offsetParent) return;
-    const host = v.querySelector('[data-pages]'); if (!host) return;
-    const P = pageList(), mid = innerHeight * 0.35; let on = 0;
-    P.forEach((p, i) => { const el = p.anchor && v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]'); if (el && el.getBoundingClientRect().top < mid) on = i; });
-    host.querySelectorAll('.aab-pg').forEach(x => x.classList.toggle('on', +x.dataset.i === on));
-  }, 90);
-}, {passive: true});
+/* ---------- Going to a page, and the page you are reading ----------
+   A page is its sheet: clicking it in the Pages list glides the whole sheet (its
+   header included) to just under the tool bar, and the list marks the page you
+   are reading as you scroll either way. While a glide runs the mark stays on the
+   page you clicked, so it does not flicker through the pages in between. */
+function barBottom(){ const bar = ED.v && ED.v.querySelector('.aab-bar'); return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0; }
+function sheetOf(el){
+  if (!el) return null;
+  const t = el.getBoundingClientRect().top + 1;
+  return Array.from(ED.v.querySelectorAll('.rp-sheet')).find(s => { const r = s.getBoundingClientRect(); return t >= r.top && t < r.bottom; }) || null;
+}
+function pageEl(p){ return p.anchor ? ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]') : ED.v.querySelector('[data-grid] .rp-w'); }
+function pageTop(p){ const el = pageEl(p); if (!el) return null; const sh = sheetOf(el); return (sh || el).getBoundingClientRect().top; }
+function markPage(i){
+  const host = ED.v && ED.v.querySelector('[data-pages]'); if (!host) return;
+  let row = null;
+  host.querySelectorAll('.aab-pg').forEach(x => { const on = +x.dataset.i === i; x.classList.toggle('on', on); if (on) row = x; });
+  /* keep the marked page visible in a long Pages list */
+  const pl = row && row.closest('.aab-pages');
+  if (pl && pl.scrollHeight > pl.clientHeight + 2){ const r = row.getBoundingClientRect(), b = pl.getBoundingClientRect(); if (r.top < b.top + 40 || r.bottom > b.bottom - 8) pl.scrollTo({top: pl.scrollTop + r.top - b.top - pl.clientHeight / 3, behavior: RM() ? 'auto' : 'smooth'}); }
+}
+let glide = null;
+function stopGlide(){ if (glide){ cancelAnimationFrame(glide.raf); glide = null; } }
+function goPage(i){
+  const P = pageList(), p = P[i]; if (!p) return;
+  const el = pageEl(p); if (pageTop(p) == null) return;
+  markPage(i);
+  /* where the page's sheet should land: just under the tool bar. Asked again on every frame, so widgets
+     above that finish loading (and change height) while it glides don't make it land short or long. */
+  const dest = () => { const t = pageTop(p), max = document.documentElement.scrollHeight - innerHeight; return t == null ? scrollY : Math.max(0, Math.min(max, Math.round(scrollY + t - barBottom() - 14))); };
+  const from = scrollY, to0 = dest();
+  stopGlide();
+  const done = () => { glide = null; const d = dest(); if (Math.abs(d - scrollY) > 1) scrollTo(0, d); markPage(i); if (el) FX().flash(el); };
+  if (RM() || Math.abs(to0 - from) < 2){ scrollTo(0, to0); done(); return; }
+  /* ease in and out; longer trips take a little longer, never more than ~0.7s */
+  const dur = Math.min(700, 260 + Math.sqrt(Math.abs(to0 - from)) * 6), t0 = performance.now();
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  glide = {i, raf: 0};
+  const step = now => {
+    if (!glide) return;
+    const k = Math.min(1, (now - t0) / dur);
+    scrollTo(0, Math.round(from + (dest() - from) * ease(k)));
+    if (k < 1) glide.raf = requestAnimationFrame(step); else done();
+  };
+  glide.raf = requestAnimationFrame(step);
+}
+/* Any scroll of your own takes over from a glide straight away. */
+['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(ev => addEventListener(ev, e => {
+  if (!glide) return;
+  if (ev === 'mousedown' && e.target.closest && e.target.closest('.aab-pages')) return;
+  stopGlide(); spy();
+}, {passive: true, capture: true}));
+function spy(){
+  const v = ED.v; if (!v || !v.isConnected || !v.offsetParent) return;
+  if (glide) return;
+  const P = pageList(); if (!P.length) return;
+  const line = barBottom() + (innerHeight - barBottom()) * 0.3;
+  let on = 0;
+  P.forEach((p, i) => { const t = pageTop(p); if (t != null && t <= line) on = i; });
+  /* at the very bottom the last page is the one you are reading, however short it is */
+  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4){ const last = P.length - 1, t = pageTop(P[last]); if (t != null && t < innerHeight) on = last; }
+  markPage(on);
+}
+let spyF = 0;
+addEventListener('scroll', () => { if (spyF) return; spyF = requestAnimationFrame(() => { spyF = 0; spy(); }); }, {passive: true});
 /* Tidy: widgets that start on the same line get the same height, and everything closes up. */
 function tidy(P){
   const items = D().items, A = RA(), GAP = A.GAP || 16;
@@ -354,13 +402,14 @@ function movePage(P, from, to){
 function pageMenu(p, btn){
   closeMenus();
   const m = document.createElement('div'); m.className = 'aab-menu';
-  m.innerHTML = '<button type="button" data-a="rename">Rename</button><button type="button" data-a="add">Add a widget to this page</button><button type="button" data-a="tidy">Line up this page</button><button type="button" data-a="del" class="bad">Delete page</button>';
+  m.innerHTML = '<button type="button" data-a="rename">Rename</button><button type="button" data-a="dup">Duplicate page</button><button type="button" data-a="add">Add a widget to this page</button><button type="button" data-a="tidy">Line up this page</button><button type="button" data-a="del" class="bad">Delete page</button>';
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style.top = (r.bottom + 4) + 'px';
   m.addEventListener('click', e => {
     const a = (e.target.closest('[data-a]') || {}).dataset; if (!a) return; closeMenus();
     if (a.a === 'rename'){ const el = ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]'); const n = prompt('Page name', p.label); if (n == null || !n.trim()) return; remember(); p.anchor.cfg = Object.assign({}, p.anchor.cfg, {heading: n.trim()}); saved(); apply(); }
     if (a.a === 'tidy'){ tidy([p]); return; }
+    if (a.a === 'dup'){ dupPage(p); return; }
     if (a.a === 'add'){ const last = p.items.slice().sort((x, y) => (x.y + x.h) - (y.y + y.h)).pop(); insertAt(last, btn); }
     if (a.a === 'del'){
       if (!confirm('Delete the page “' + p.label + '” and the ' + (p.items.length - 1) + ' widget' + (p.items.length === 2 ? '' : 's') + ' on it? You can undo this.')) return;
@@ -370,6 +419,31 @@ function pageMenu(p, btn){
     }
   });
   setTimeout(() => document.addEventListener('mousedown', awayMenu, true), 0);
+}
+/* Duplicate a page: the page title and every widget on it, with the same sizes, formats and filters,
+   placed right after the original as "<name> (copy)". */
+function dupPage(p){
+  const A = RA(); if (!A || !A.newItem) return;
+  remember();
+  const P = pageList(), at = P.findIndex(x => x.anchor && p.anchor && x.anchor.id === p.anchor.id);
+  if (at < 0){ ED.undo.pop(); return; }
+  const src = P[at];
+  const copies = src.items.map(it => {
+    const c = JSON.parse(JSON.stringify(it));
+    Object.keys(c).forEach(k => { if (k.startsWith('__')) delete c[k]; });
+    c.id = A.newItem(it.type, it.size).id; c.__new = 1;
+    return c;
+  });
+  const head = copies.find(c => c.type === 'section');
+  const name = src.label + ' (copy)';
+  if (head) head.cfg = Object.assign({}, head.cfg, {heading: name});
+  const page = {anchor: head || copies[0], label: name, items: copies, top: src.top, bottom: src.bottom};
+  P.splice(at + 1, 0, page);
+  restack(P);
+  D().items.push(...copies);
+  D().items.sort((a, b) => a.y - b.y || a.x - b.x);
+  saved(); apply();
+  setTimeout(() => { goPage(at + 1); FX().toast('Page duplicated: ' + name, 'ok', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)}); }, 140);
 }
 function closeMenus(){ document.querySelectorAll('.aab-menu').forEach(m => m.remove()); document.removeEventListener('mousedown', awayMenu, true); }
 function awayMenu(e){ if (!e.target.closest('.aab-menu')) closeMenus(); }
@@ -1256,5 +1330,5 @@ body.aab-dragging .aab-dropline.on{display:block !important}
   document.head.appendChild(st);
 }
 
-window.EDGE_aaBuilder = {draw, openPicker, pages: () => pageList(), fitNext: () => { ED.fitOnce = true; }, formatsOf, setFormat: (it, v) => setFormat(it, v), lib: Lib};
+window.EDGE_aaBuilder = {draw, openPicker, pages: () => pageList(), goPage: i => goPage(i), fitNext: () => { ED.fitOnce = true; }, formatsOf, setFormat: (it, v) => setFormat(it, v), lib: Lib};
 })();

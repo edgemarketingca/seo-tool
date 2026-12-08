@@ -105,7 +105,7 @@ let lastMain = null;
 document.addEventListener('click', safe(e => {
   if (offApp()) return;
   const t = e.target.closest(NAV_SEL);
-  if (!t) return;
+  if (!t || t.closest('.aab')) return;   /* the report editor's Pages list moves within the report, not to another tool */
   setTimeout(safe(() => {
     refreshPills();
     const main = visibleMain();

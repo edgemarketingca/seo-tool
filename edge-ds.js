@@ -1532,19 +1532,12 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('#tnSlow,#osTasksBtn'); if (b) setTimeout(() => Badges.open(b.id), 0);
 }, true);
 
-/* Report editor: the Pages list jumps straight to the page. */
+/* Report editor: the Pages list glides to the page (the builder's own goPage: whole sheet under the tool bar). */
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('.aab-pages [data-go]'); if (!b) return;
-  const B = window.EDGE_aaBuilder; if (!B || !B.pages) return;
+  const B = window.EDGE_aaBuilder; if (!B || !B.goPage) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  const p = B.pages()[+b.dataset.go]; if (!p) return;
-  const el = p.anchor ? document.querySelector('.rp-w[data-id="' + p.anchor.id + '"]') : document.querySelector('[data-sheet]');
-  document.querySelectorAll('.aab-pages .aab-pg').forEach(x => x.classList.toggle('on', x === b.parentNode));
-  if (!el) return;
-  const top = [...document.querySelectorAll('.topnav,.aab-top,.aab-tools,.aab-bar,.aab-tb')].filter(x => { const cs = getComputedStyle(x); return cs.position === 'sticky' || cs.position === 'fixed'; }).reduce((m, x) => Math.max(m, x.getBoundingClientRect().bottom), 0);
-  const y = Math.max(0, el.getBoundingClientRect().top + scrollY - top - 16);
-  window.scrollTo({top: y, behavior: RM() ? 'auto' : 'smooth'});
-  setTimeout(() => { if (Math.abs(scrollY - y) > 40) window.scrollTo(0, y); try{ (window.EDGE_FX || {}).flash && EDGE_FX.flash(el); }catch(err){} }, 900);
+  B.goPage(+b.dataset.go);
 }, true);
 
 function universeTick(){ paintBadge(); railState(); SeoHome.apply(false); GbpHome.apply(false); RLinks.paint(); Dock.paint(); Badges.tick(); if (onHub()){ sizeHome(); } }

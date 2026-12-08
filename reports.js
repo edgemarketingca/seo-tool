@@ -1101,6 +1101,11 @@ body.rp-moving .rp-grid.free > .rp-w:not(.moving){transition:left .32s cubic-bez
 .rp.rp-aa .rp-grid.free > .rp-w:has(> .rp-kwpub) > .rp-wh{position:absolute;top:8px;right:8px;z-index:4;margin:0;min-height:0;}
 .rp.rp-aa .rp-grid.free > .rp-w:has(> .rp-kwpub) > .rp-wh .rp-wt{display:none;}
 .rp-kwpub{padding:0 !important;overflow:hidden;}
+/* The keyword report reads like the widgets around it: no scrollbar of its own (wheel, trackpad and touch
+   still scroll it), and a soft fade at the bottom while there is more below. */
+html body .rp-kwpub{scrollbar-width:none !important;-ms-overflow-style:none;}
+html body .rp-kwpub::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important;}
+.rp-kwpub.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent);}
 .rp-aivr .rp-aivr-in,.rp-aivr .ar{height:100%;max-width:none;padding:0;margin:0;display:block;}
 .rp-aivr .ar-grid{display:block !important;height:100%;}
 .rp-aivr .ar-cell{height:100% !important;}
@@ -3884,6 +3889,11 @@ W.kw_public = {g: 'rank', t: 'Keyword rankings', d: 'The client’s keyword rank
       if (++n < 240) setTimeout(tick, n < 20 ? 400 : 1500);
     };
     f.addEventListener('load', () => { n = 0; tick(); });
+    /* the fade at the bottom shows only while there is more of the report below */
+    const more = () => { if (!h.isConnected) return; h.classList.toggle('more', h.scrollHeight - h.clientHeight - h.scrollTop > 4); };
+    h.addEventListener('scroll', more, {passive: true});
+    if (window.ResizeObserver){ const ro = new ResizeObserver(more); ro.observe(h); ro.observe(f); }
+    setTimeout(more, 600);
   }};
 
 /* ==========================================================================

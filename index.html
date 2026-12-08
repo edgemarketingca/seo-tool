@@ -2062,6 +2062,23 @@ body.report-mode .kwr-root{display:block; font-family:var(--ui); color:var(--ink
 body.kwr-bare{background:transparent !important;}
 body.kwr-bare .kwr-head{display:none !important;}
 body.kwr-bare .kwr-shell{max-width:none; padding:0 0 4px;}
+/* Inside a client report the keyword report's boxes look exactly like the report's other widgets:
+   the same white card, 1px #EBEDF0 border, 8px corners, no shadow, the 16px gap the report grid uses,
+   nothing grey behind them and no scrollbar of its own (the widget around it does the scrolling).
+   The :not(#_k…) chain outranks the design layer's own :not(#_p…) rules. */
+html.kwr-embedded:has(> body.kwr-bare), html:has(> body.kwr-bare){background:transparent !important; background-image:none !important; overflow:hidden !important; scrollbar-width:none !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4){background:transparent !important; background-image:none !important; overflow:hidden !important; scrollbar-width:none !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4)::-webkit-scrollbar{display:none !important; width:0 !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4)::before, html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4)::after{display:none !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) .kwr-stats{gap:16px !important; margin-bottom:16px !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) :is(.kwr-stat, .kwr-panel, .kwr-locbar, .seo-lg-card){background:#fff !important; border:1px solid #EBEDF0 !important; border-radius:8px !important; box-shadow:none !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) .kwr-stat{padding:20px 22px !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) .kwr-stat.is-on{border-color:#EBEDF0 !important; box-shadow:none !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) .kwr-stat:hover{border-color:#D5D9DE !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) :is(.kwr-panel, .kwr-locbar, .seo-lg-card){margin-bottom:16px !important; overflow:hidden;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) :is(.kwr-panel-head, .seo-lg-head){background:transparent !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) .kwr-toolbar{padding:0 0 16px !important;}
+html body.kwr-bare:not(#_k1):not(#_k2):not(#_k3):not(#_k4) .kwr-toolbar input{border:1px solid #EBEDF0 !important; border-radius:8px !important; box-shadow:none !important; background-color:#fff !important;}
 
 .kwr-head{
   display:flex; align-items:center; gap:16px; flex-wrap:wrap;
@@ -30169,7 +30186,7 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 <script src="ai-visibility.js?v=20261204a"></script>
 <script src="ai-report2.js?v=15"></script>
 <script src="gsc-widgets.js"></script>
-<script src="reports.js?v=20261208a"></script>
+<script src="reports.js?v=20261208b"></script>
 <script src="connections.js?v=20261204a"></script>
 <script src="edge-ui.js"></script>
 <script src="maintenance.js?v=20261203c"></script>
@@ -30185,7 +30202,7 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 <script src="edge-viz.js?v=3"></script>
 <script src="edge-serp-viz.js?v=4"></script>
 <script src="edge-wild.js?v=3"></script>
-<script src="edge-aa.js?v=15"></script>
+<script src="edge-aa.js?v=16"></script>
 <script src="aa-mirror.js?v=6"></script>
 <script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>
@@ -30216,10 +30233,10 @@ html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;backgro
 </script>
 <!-- edge.css: the one stylesheet for the team tool (components, then the EDGE design system at the end). -->
 <link rel="stylesheet" href="edge.css?v=15"/>
-<script src="calm.js?v=3"></script>
-<script src="quiet.js?v=2"></script>
+<script src="calm.js?v=4"></script>
+<script src="quiet.js?v=3"></script>
 <script src="edge-premium.js?v=3"></script>
-<script src="edge-ds.js?v=12"></script>
+<script src="edge-ds.js?v=13"></script>
 <script src="gbp-preview.js?v=2"></script>
 <script src="smooth-nav.js?v=2"></script>
 <script src="polish.js?v=6"></script>
