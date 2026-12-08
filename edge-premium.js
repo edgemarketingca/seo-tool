@@ -185,7 +185,8 @@
   function decorateWidgets(){
     document.querySelectorAll('.rp-w:not(.sec):not(.bare)').forEach(w => {
       if (!w.querySelector(':scope > .pm-sheen')){ const s = document.createElement('i'); s.className = 'pm-sheen'; s.setAttribute('aria-hidden', 'true'); w.appendChild(s); }
-      if (io && !seen.has(w)){ seen.add(w); io.observe(w); }
+      /* a widget drawn again after an edit (data-calm) keeps still: only new ones rise in and count up */
+      if (io && !seen.has(w)){ seen.add(w); if (!w.dataset.calm) io.observe(w); }
     });
   }
 

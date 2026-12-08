@@ -243,6 +243,29 @@ body.rp-resizing .rp-grid.free > .rp-w:not(.resizing) [data-body],body.rp-moving
 .rp-ph{transition:left .2s cubic-bezier(.2,.8,.2,1),top .2s cubic-bezier(.2,.8,.2,1),width .2s cubic-bezier(.2,.8,.2,1),height .2s cubic-bezier(.2,.8,.2,1) !important}
 .rp-slow{display:block;margin-top:10px;font:500 12px var(--ui,Inter,sans-serif);color:#8a949b;text-align:center;animation:rpFadeIn .4s both}
 @keyframes rpFadeIn{from{opacity:0}to{opacity:1}}
+/* loading: a soft outline of what is coming, never a spinner */
+.rp-skel{position:relative;padding:6px 2px !important;height:100%;min-height:70px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;--sk:#EEF0F2;--sk2:#F7F8F9;overflow:hidden}
+.rp-skel i,.rp-skel span{display:block}
+.rp-skel i{border-radius:6px;background:var(--sk)}
+.rp-skel::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.75) 45%,transparent 70%);transform:translateX(-100%);animation:rpSkel 1.3s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes rpSkel{to{transform:translateX(100%)}}
+.rp-skel-num{justify-content:center;align-items:flex-start;padding-left:4px !important}
+.rp-skel-num .a{width:58%;max-width:180px;height:38px;border-radius:8px}
+.rp-skel-num .b{width:34%;max-width:110px;height:11px}
+.rp-skel-rows i{height:12px}
+.rp-skel-rows i:nth-child(odd){width:92%} .rp-skel-rows i:nth-child(even){width:74%}
+.rp-skel-chart span{flex:1;display:flex;align-items:flex-end;gap:8%;padding:0 4%;border-bottom:1px solid var(--sk);min-height:60px}
+.rp-skel-chart span i{flex:1;border-radius:5px 5px 0 0;background:var(--sk2);box-shadow:inset 0 0 0 1px var(--sk)}
+.rp-skel-donut{flex-direction:row;align-items:center;gap:22px}
+.rp-skel-donut .o{flex:none;width:min(120px,40%);aspect-ratio:1;border-radius:50%;background:transparent;border:18px solid var(--sk);box-sizing:border-box}
+.rp-skel-donut span{flex:1;display:flex;flex-direction:column;gap:9px} .rp-skel-donut span i{height:11px} .rp-skel-donut span i:nth-child(2){width:80%} .rp-skel-donut span i:nth-child(3){width:62%}
+.rp-skel-none{min-height:0}
+.rp-skel-none::after{display:none}
+/* a widget drawn again keeps its last picture, faded, until the new numbers are in */
+[data-body].rp-stale{opacity:.5;filter:saturate(.6);transition:opacity .2s;pointer-events:none}
+[data-body].rp-arrive{animation:rpArrive .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes rpArrive{from{opacity:.5;filter:saturate(.6)}to{opacity:1;filter:none}}
+@media (prefers-reduced-motion: reduce){.rp-skel::after{animation:none}[data-body].rp-arrive{animation:none}}
 .rp-retry{margin-left:6px;font:600 12px var(--ui,Inter,sans-serif);padding:4px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 .rp-rzbadge{position:absolute;right:10px;bottom:10px;background:var(--a-ink);color:#fff;font:600 11px var(--ui,Inter,sans-serif);padding:3px 8px;border-radius:7px;z-index:4;pointer-events:none;}
 body.rp-resizing{user-select:none;cursor:nwse-resize;}
@@ -4897,7 +4920,8 @@ function renderBoard(root, o){
       let sh = have[k];
       const head = '<div class="rp-sheet-h"><span></span><div class="rp-sheet-m"><b>' + who + '</b><span>' + esc(month) + '</span></div></div>' +
         '<div class="rp-sheet-f"><span>' + who + (month ? ' · ' + esc(month) : '') + '</span><span class="rp-sheet-n">Page ' + (k + 1) + ' of ' + n + '</span></div>';
-      if (!sh){ sh = document.createElement('div'); sh.className = 'rp-sheet'; grid.insertBefore(sh, grid.firstChild); }
+      /* kept in page order (a new sheet goes after the others), so a redraw never sends a page flying from another page's place */
+      if (!sh){ sh = document.createElement('div'); sh.className = 'rp-sheet'; grid.insertBefore(sh, grid.querySelector(':scope > :not(.rp-sheet)')); }
       if (sh._k !== head){ sh.innerHTML = head; sh._k = head; }
       sh.style.top = L.top[k] + 'px'; sh.style.height = L.H[k] + 'px'; sh.dataset.page = k + 1;
       bottom = L.top[k] + L.H[k];
@@ -4946,6 +4970,9 @@ function renderBoard(root, o){
 
   function drawAll(){
     const keep = grid.offsetHeight;
+    /* What each widget shows now stays on screen (faded) until its new numbers are in: no blank cards, no spinners. */
+    const was = {}; grid.querySelectorAll(':scope > .rp-w').forEach(e => { was[e.dataset.id] = e; });
+    if (!Object.keys(was).length && o.prevEls){ Object.assign(was, o.prevEls); o.prevEls = null; }
     grid.innerHTML = '';
     grid.style.height = keep > 0 ? keep + 'px' : '';
     grid.classList.add('rp-settle');
@@ -4957,7 +4984,7 @@ function renderBoard(root, o){
       return;
     }
     if (free) ensureLayout();
-    items.forEach(it => grid.appendChild(drawWidget(it)));
+    items.forEach(it => grid.appendChild(drawWidget(it, was[it.id])));
     if (free){ items.forEach(it => place(elOf(it), it)); setGridH(); }
     requestAnimationFrame(() => requestAnimationFrame(() => grid.classList.remove('rp-settle')));
   }
@@ -4965,14 +4992,14 @@ function renderBoard(root, o){
   /* The first move or resize of a flowing layout: every widget keeps the place and size it has on screen. */
   function toFree(){
     if (free) return;
-    const g = grid.getBoundingClientRect(), colW = (grid.clientWidth - GAP * 11) / 12;
+    const g = grid.getBoundingClientRect(), colW = (grid.clientWidth - GAP * 11) / 12, k = (grid.offsetWidth && g.width / grid.offsetWidth) || 1;
     items.forEach(it => {
       const el = elOf(it); if (!el) return;
       const r = el.getBoundingClientRect();
       it.cols = colsOf(it);
-      it.x = Math.max(0, Math.min(12 - it.cols, Math.round((r.left - g.left) / (colW + GAP))));
-      it.y = Math.round(r.top - g.top);
-      it.h = Math.round(r.height);
+      it.x = Math.max(0, Math.min(12 - it.cols, Math.round((r.left - g.left) / k / (colW + GAP))));
+      it.y = Math.round((r.top - g.top) / k);
+      it.h = Math.round(r.height / k);
     });
     free = true;
     o.onFree && o.onFree(true);
@@ -5011,15 +5038,18 @@ function renderBoard(root, o){
     ro.observe(el);
   }
 
-  function drawWidget(it){
+  function drawWidget(it, prev){
     const def = W[it.type];
     const el = document.createElement('section');
     const m = metaOf(it.type);
+    /* A widget drawn again (an edit, a new period) is not new: it doesn't rise in or count up again. */
+    if (prev) el.dataset.calm = '1';
     /* ownHead: the widget draws its own header (title included), so the board's stays hidden outside editing even when it has a title. */
     el.className = 'rp-w ' + (it.size || 'l') + (def && def.plain && (def.ownHead || !(it.cfg && it.cfg.title)) ? ' plain' : '') + (def && def.sec ? ' sec' : '');
     if (it.__new){ delete it.__new; el.classList.add('rp-new'); setTimeout(() => el.classList.remove('rp-new'), 1700); setTimeout(() => { try{ el.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }catch(e){} }, 80); }
     el.style.setProperty('--tint', m.tint);
     el.dataset.id = it.id; el.dataset.type = it.type;
+    el._it = it; el._sig = sigOf(it);
     applySize(el, it);
     if (free) place(el, it);
     if (!def){ el.innerHTML = '<div class="rp-err">This widget type is no longer available.</div>'; return el; }
@@ -5042,11 +5072,17 @@ function renderBoard(root, o){
           : (it.h ? '<button type="button" class="rp-ib rp-edit-only" data-autoh title="Let the height follow the content again">Auto height</button>' : '') +
             '<button type="button" class="rp-ib rp-edit-only" data-up title="Move earlier">↑</button><button type="button" class="rp-ib rp-edit-only" data-down title="Move later">↓</button>') +
         '<button type="button" class="rp-ib rp-edit-only" data-cfg title="Rename' + (def.form ? ' or edit content' : '') + '">Edit</button>' +
+        (o.onDuplicate ? '<button type="button" class="rp-ib rp-edit-only" data-dupw title="Duplicate (Ctrl+D)">Duplicate</button>' : '') +
         '<button type="button" class="rp-ib rp-edit-only" data-del title="Remove from this report">×</button>' : '') +
-      '</div></div><div data-body><div class="rp-load"><span class="aiv-spin"></span></div></div>' +
+      '</div></div><div data-body>' + skelHtml(it.type) + '</div>' +
       (o.editable ? '<div class="rp-rz e" data-rz="e" title="Drag to change the width"></div><div class="rp-rz s" data-rz="s" title="Drag to change the height (double-click: fit)"></div>' +
         '<div class="rp-rz se" data-rz="se" title="Drag to resize (double-click: fit height)">' + glyph('resize', 12) + '</div>' : '');
     const body = el.querySelector('[data-body]');
+    const pb0 = prev && prev.querySelector('[data-body]');
+    if (pb0 && pb0.children.length && !pb0.querySelector(':scope > .rp-load, :scope > .rp-err, :scope > .rp-form') && !pb0.classList.contains('rp-stale')){
+      body.innerHTML = pb0.innerHTML; body.className = pb0.className; body.classList.add('rp-stale');
+      if (prev.style.getPropertyValue('--s')){ el.style.setProperty('--s', prev.style.getPropertyValue('--s')); el.style.setProperty('--t', prev.style.getPropertyValue('--t')); }
+    } else if (pb0 && pb0.classList.contains('rp-stale')){ body.innerHTML = pb0.innerHTML; body.className = pb0.className; }
     const fsum = window.EDGE_wfilter && it.cfg && it.cfg.flt ? EDGE_wfilter.summary(it.cfg.flt) : '';
     if (fsum){ const fb = document.createElement('span'); fb.className = 'rp-fltb'; fb.title = 'This widget is filtered: ' + fsum; fb.innerHTML = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' + esc(fsum.length > 42 ? fsum.slice(0, 40) + '…' : fsum); el.appendChild(fb); el.classList.add('has-flt'); }
     watchScale(el, it, def);
@@ -5069,6 +5105,9 @@ function renderBoard(root, o){
       if (!body.isConnected) return;
       const D = {}, errs = [];
       res.forEach(r => { D[r[0]] = r[1]; if (r[2]) errs.push(r[2]); });
+      const wasStale = body.classList.contains('rp-stale');
+      body.className = '';
+      if (wasStale && !RMq()){ body.classList.add('rp-arrive'); setTimeout(() => body.classList.remove('rp-arrive'), 420); }
       if (needs.length && !def.soft && errs.length){ body.innerHTML = '<div class="rp-err">' + esc(errs[0].message || String(errs[0])) + '</div>'; return; }
       if (needs.length && def.soft && errs.length === needs.length){ body.innerHTML = '<div class="rp-err">' + esc(errs[0].message || String(errs[0])) + '</div>'; return; }
       body.innerHTML = '';
@@ -5077,7 +5116,7 @@ function renderBoard(root, o){
       try{ def.render(body, wctx, it, DD); }
       catch(err){ console.warn('widget', it.type, err); body.innerHTML = '<div class="rp-err">This widget couldn’t draw: ' + esc(err.message) + '</div>'; }
       if (it.h || free) body.querySelectorAll('.aiv-scroll').forEach(x => { x.style.maxHeight = 'none'; });
-      body.querySelectorAll(':scope > .rp-err').forEach(er => { if (er.querySelector('.rp-retry')) return; er.insertAdjacentHTML('beforeend', ' <button type="button" class="rp-retry">Try again</button>'); er.querySelector('.rp-retry').addEventListener('click', ev => { ev.stopPropagation(); body.innerHTML = '<div class="rp-load"><span class="aiv-spin"></span></div>'; load(); }); });
+      body.querySelectorAll(':scope > .rp-err').forEach(er => { if (er.querySelector('.rp-retry')) return; er.insertAdjacentHTML('beforeend', ' <button type="button" class="rp-retry">Try again</button>'); er.querySelector('.rp-retry').addEventListener('click', ev => { ev.stopPropagation(); body.innerHTML = skelHtml(it.type); load(); }); });
     }); };
     load();
     /* A newer copy of this widget's data arrived (see swr): draw it again, unless it is being edited. */
@@ -5090,7 +5129,9 @@ function renderBoard(root, o){
     if (needs.length) window.addEventListener('rp-fresh', fresh);
 
     /* actions */
-    const redraw = () => { const n = drawWidget(it); el.replaceWith(n); return n; };
+    const redraw = () => { const n = drawWidget(it, el); el.replaceWith(n); return n; };
+    const dupB = el.querySelector('[data-dupw]');
+    if (dupB) dupB.addEventListener('click', e => { e.stopPropagation(); o.onDuplicate(it); });
     const pb = el.querySelector('[data-push]');
     if (pb) pb.addEventListener('click', () => { o.onPush && o.onPush(it); });
     const wsb = el.querySelector('[data-wshare]');
@@ -5199,9 +5240,10 @@ function renderBoard(root, o){
       let changed = false;
       items.forEach(it => {
         if (!it || /^(section|cover|embed|text)$/.test(it.type)) return;
+        if (PAGE_FILL[it.type] && !it.hm && isPaged()) return;   /* fills the rest of its page, unless sized by hand */
         const el = elOf(it); if (!el) return;
         const body = el.querySelector('[data-body]'); if (!body || !body.children.length) return;
-        if (body.querySelector('.rp-load,.aiv-spin')) return;
+        if (body.classList.contains('rp-stale') || body.querySelector('.rp-load,.aiv-spin')) return;
         if (body.querySelector(':scope > .rp-err, :scope > .aiv-msg')) return;
         const z = scaleOf(el) || 1, br = body.getBoundingClientRect();
         let bottom = 0; Array.from(body.children).forEach(c => { const r = c.getBoundingClientRect(); if (r.height) bottom = Math.max(bottom, (r.bottom - br.top) / z); });
@@ -5222,9 +5264,10 @@ function renderBoard(root, o){
         el.style.fontSize = '';
         const box = el.closest('.rp-kpi, .ar-card, [data-body]') || el.parentElement; if (!box) return;
         const room = box.clientWidth - 24; if (room <= 0) return;
+        const zf = (box.offsetWidth && box.getBoundingClientRect().width / box.offsetWidth) || 1;   /* the editor may show the report zoomed */
         const line = el.firstChild && el.firstChild.nodeType === 3 ? el : el;
         let fs = parseFloat(getComputedStyle(el).fontSize) || 40, g = 0;
-        const w = () => { const r = document.createRange(); r.selectNodeContents(el); const t = el.firstChild; if (t && t.nodeType === 3){ r.setStart(t, 0); r.setEnd(t, t.length); } return r.getBoundingClientRect().width; };
+        const w = () => { const r = document.createRange(); r.selectNodeContents(el); const t = el.firstChild; if (t && t.nodeType === 3){ r.setStart(t, 0); r.setEnd(t, t.length); } return r.getBoundingClientRect().width / zf; };
         while (w() > room && fs > 18 && g++ < 30){ fs *= .92; el.style.setProperty('font-size', fs.toFixed(1) + 'px', 'important'); }
       });
     };
@@ -5236,7 +5279,7 @@ function renderBoard(root, o){
       });
     };
     let numT = 0;
-    const busy = () => document.body.classList.contains('rp-resizing') || document.body.classList.contains('rp-moving');
+    const busy = () => document.body.classList.contains('rp-resizing') || document.body.classList.contains('rp-moving') || document.body.classList.contains('rp-dropping');
     const numsSoon = () => { clearTimeout(numT); numT = setTimeout(() => { if (!grid.isConnected) return; if (busy()) return numsSoon(); if (aa) decorate(); fitNums(); }, 160); };
     new MutationObserver(numsSoon).observe(grid, {childList: true, subtree: true});
     if (window.ResizeObserver) new ResizeObserver(numsSoon).observe(grid);
@@ -5249,6 +5292,8 @@ function renderBoard(root, o){
   const ghost = it => { const ph = document.createElement('div'); ph.className = 'rp-ph'; place(ph, it); grid.appendChild(ph); return ph; };
   let placing = null;
   function cancelPlacing(){ if (placing) placing.cancel(); }
+  /* The editor may show the report zoomed (CSS zoom): screen pixels per layout pixel. */
+  const zk = () => { const w = grid.offsetWidth; const r = grid.getBoundingClientRect().width; return w && r ? r / w : 1; };
   const scroller = () => root.classList.contains('rp-fsroot') ? root : null;
   const autoScroll = ev => {
     const sc = scroller(), top = sc ? sc.getBoundingClientRect().top : 0, bottom = sc ? sc.getBoundingClientRect().bottom : window.innerHeight;
@@ -5261,13 +5306,14 @@ function renderBoard(root, o){
     const el = elOf(it); if (!el) return;
     const snap = items.map(x => ({x: x.x, y: x.y}));
     const r0 = el.getBoundingClientRect();
-    let offX = e.clientX - r0.left, offY = e.clientY - r0.top;
+    const k0 = zk();
+    let offX = (e.clientX - r0.left) / k0, offY = (e.clientY - r0.top) / k0;
     const sx = e.clientX, sy = e.clientY;
     let moved = false, ph = null, tx = it.x, ty = it.y;
     const colW = () => (grid.clientWidth - GAP * 11) / 12;
     const follow = ev => {
-      const g = grid.getBoundingClientRect();
-      const left = ev.clientX - g.left - offX, top = ev.clientY - g.top - offY;
+      const g = grid.getBoundingClientRect(), k = zk();
+      const left = (ev.clientX - g.left) / k - offX, top = (ev.clientY - g.top) / k - offY;
       el.style.left = left + 'px'; el.style.top = top + 'px';
       const nx = Math.max(0, Math.min(12 - it.cols, Math.round(left / (colW() + GAP)))), ny = Math.max(0, Math.round(toLayoutY(top, it) / SNAP) * SNAP);
       if (nx !== tx || ny !== ty){
@@ -5331,8 +5377,8 @@ function renderBoard(root, o){
   function startResize(e, it0, dir){
     const it = items.find(x => x.id === it0.id) || it0;
     const el = elOf(it); if (!el) return;
-    const snap = items.map(x => ({x: x.x, y: x.y}));
-    const r0 = el.getBoundingClientRect(), colW = (grid.clientWidth - GAP * 11) / 12;
+    const snap = items.map(x => ({x: x.x, y: x.y, cols: x.cols, size: x.size}));
+    const kz = zk(), r00 = el.getBoundingClientRect(), r0 = {width: r00.width / kz, height: r00.height / kz}, colW = (grid.clientWidth - GAP * 11) / 12;
     const c0 = it.cols, h0 = it.h;
     let moved = false;
     const badge = document.createElement('div'); badge.className = 'rp-rzbadge'; el.appendChild(badge);
@@ -5342,11 +5388,11 @@ function renderBoard(root, o){
        will settle on (whole columns, 10 px steps), and on release it glides into it. */
     let ph = null;
     const maxW = (12 - it.x) * (colW + GAP) - GAP;
-    let rzRaf = 0, rzEv = null;
+    let rzRaf = 0, rzEv = null, lastRs = 0;
     const move = ev => { rzEv = ev; if (!rzRaf) rzRaf = requestAnimationFrame(() => { rzRaf = 0; if (rzEv) step(rzEv); }); };
     const step = ev => {
       if (!moved){ moved = true; ph = ghost(it); ph.classList.add('rz'); }
-      const w = Math.max(colW, Math.min(maxW, r0.width + (ev.clientX - e.clientX))), hpx = Math.max(80, r0.height + (ev.clientY - e.clientY));
+      const w = Math.max(colW, Math.min(maxW, r0.width + (ev.clientX - e.clientX) / kz)), hpx = Math.max(80, r0.height + (ev.clientY - e.clientY) / kz);
       if (dir !== 's') el.style.width = w + 'px';
       if (dir !== 'e') el.style.height = hpx + 'px';
       let c = it.cols, hh = it.h;
@@ -5354,12 +5400,15 @@ function renderBoard(root, o){
       if (dir !== 'e') hh = Math.max(80, Math.min(4000, Math.round(hpx / SNAP) * SNAP));
       if (c !== it.cols || hh !== it.h){
         it.cols = c; it.h = hh;
-        items.forEach((x, i) => { if (x !== it){ x.x = snap[i].x; x.y = snap[i].y; } });
+        items.forEach((x, i) => { if (x !== it){ x.x = snap[i].x; x.y = snap[i].y; x.cols = snap[i].cols; } });
+        makeRoom(it, c0, h0);
         compact(items, it);
         layoutAll();
         if (ph) place(ph, it);
         show();
       }
+      /* the contents follow the new size as you drag (a few times a second, not every frame) */
+      const nowT = performance.now(); if (nowT - lastRs > 90){ lastRs = nowT; try{ el.dispatchEvent(new Event('rp-rescale')); }catch(err){} }
       autoScroll(ev);
     };
     const end = () => {
@@ -5376,6 +5425,7 @@ function renderBoard(root, o){
       if (it.type === 'cover' || it.type === 'kw_public') it.hm = 1;
       const near = Object.keys(SIZE_COLS).find(k => SIZE_COLS[k] === it.cols);
       it.size = near || (it.cols <= 3 ? 's' : it.cols <= 4 ? 'm' : it.cols <= 8 ? 'l' : 'xl');
+      items.forEach((x, i) => { if (x !== it && x.cols !== snap[i].cols){ const nk = Object.keys(SIZE_COLS).find(k => SIZE_COLS[k] === x.cols); x.size = nk || (x.cols <= 3 ? 's' : x.cols <= 4 ? 'm' : x.cols <= 8 ? 'l' : 'xl'); const xe = elOf(x); if (xe) applySize(xe, x); } });
       compact(items, null); items.sort(byPos); layoutAll(); commit();
       const sel = el.querySelector('[data-size]');
       if (sel){ const k = SIZE_COLS[it.size] === it.cols ? it.size : ''; if (!k && !sel.querySelector('option[value=""]')) sel.insertAdjacentHTML('afterbegin', '<option value=""></option>'); const blank = sel.querySelector('option[value=""]'); if (blank) blank.textContent = it.cols + ' of 12'; sel.value = k; }
@@ -5383,11 +5433,125 @@ function renderBoard(root, o){
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   }
 
+  /* ---------- in-place updates ----------
+     The editor changes the report through these instead of drawing it all again, so
+     nothing blinks: a widget that didn't change keeps its element (and its numbers),
+     the others glide to their new places, a changed widget is drawn again over its
+     last picture, a new one pops in, a removed one fades out. */
+  function adopt(i, el){
+    /* Undo / redo hand back new objects: keep the one the widget's buttons know, with the new values. */
+    const old = el._it, nw = items[i];
+    Object.keys(old).forEach(k => { if (!(k in nw)) delete old[k]; });
+    Object.assign(old, nw);
+    items[i] = old;
+    return old;
+  }
+  function sync(opt){
+    opt = opt || {};
+    if (!items.length || !free || !grid.querySelector(':scope > .rp-w')){ drawAll(); return; }
+    const els = {}; grid.querySelectorAll(':scope > .rp-w').forEach(e => { els[e.dataset.id] = e; });
+    items.forEach((it, i) => { const el = els[it.id]; if (el && el._it && el._it !== it && sigOf(it) === el._sig) adopt(i, el); });
+    const pin = opt.pin ? items.find(x => x.id === opt.pin.id) : null;
+    fitCovers(); items.forEach(normPos); packNew(items);
+    if (pin) compact(items, pin);
+    compact(items, null); items.sort(byPos);
+    const keep = new Set();
+    items.forEach(it => {
+      keep.add(it.id);
+      const el = els[it.id];
+      if (!el){ const n = drawWidget(it); grid.appendChild(n); return; }
+      if (el._it !== it || el._sig !== sigOf(it)){ const n = drawWidget(it, el); el.replaceWith(n); return; }
+      applySize(el, it);
+    });
+    Object.keys(els).forEach(id => {
+      if (keep.has(id)) return;
+      const el = els[id];
+      if (RMq()) el.remove(); else { el.classList.add('rp-bye'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 280); }
+    });
+    layoutAll();
+  }
+  function refresh(id){
+    const it = items.find(x => x.id === id), el = it && elOf(it); if (!el) return null;
+    const n = drawWidget(it, el); el.replaceWith(n); layoutAll(); return n;
+  }
+  function setEditing(on){
+    editing = !!on; rp.classList.toggle('editing', editing);
+    const b = root.querySelector('[data-edit]'); if (b) b.textContent = editing ? 'Done' : 'Customize';
+    if (!editing){ cancelPlacing(); const pn = root.querySelector('[data-panel]'); if (pn) pn.innerHTML = ''; }
+  }
+  function setPeriod(p){ o.period = p; ctx.R = rangeOf(p); ctx._m = {}; drawAll(); }
+  /* A widget being dragged in from the library: its outline sits where it would land and the rest make room. */
+  let dp = null;
+  function dropPreview(cx, cy, cols, h){
+    if (!free || mobile()) return null;
+    cols = Math.max(1, Math.min(12, cols || 6)); h = Math.max(80, h || 300);
+    if (!dp){
+      dp = {snap: items.map(x => [x, x.x, x.y]), p: {id: '__drop', x: 0, y: 0, cols, h}};
+      dp.ph = document.createElement('div'); dp.ph.className = 'rp-ph rp-drop'; dp.ph.innerHTML = '<span>Drop here</span>';
+      grid.appendChild(dp.ph); grid.classList.add('rp-guides'); document.body.classList.add('rp-dropping');
+    }
+    const g = grid.getBoundingClientRect(), k = zk(), colW = (grid.clientWidth - GAP * 11) / 12;
+    const lx = (cx - g.left) / k, ly = (cy - g.top) / k;
+    const x = Math.max(0, Math.min(12 - cols, Math.round(lx / (colW + GAP) - cols / 2)));
+    const y = Math.max(0, Math.round(toLayoutY(ly - 30) / SNAP) * SNAP);
+    const p = dp.p;
+    if (dp.want === x + '|' + y + '|' + cols) return {x: p.x, y: p.y};
+    dp.want = x + '|' + y + '|' + cols;
+    Object.assign(p, {x, y: y - 1, cols, h});
+    dp.snap.forEach(([it, sx, sy]) => { it.x = sx; it.y = sy; });
+    /* the outline goes in at the pointer, after whatever starts above it, and settles into the first free spot from there */
+    const all = items.concat([p]);
+    compact(all, null);
+    const L = isPaged() ? pageLayout() : null;
+    items.forEach(it => place(elOf(it), it, L));
+    place(dp.ph, p, L);
+    const sb = drawSheets(), py = L ? L.off[pageOfY(L.st, p.y)] : 0;
+    grid.style.height = (Math.max(sb, p.y + py + p.h, ...items.map(i => i.y + i.h)) + 4) + 'px';
+    return {x: p.x, y: p.y};
+  }
+  function dropEnd(){
+    if (!dp) return;
+    dp.ph.remove(); grid.classList.remove('rp-guides'); document.body.classList.remove('rp-dropping');
+    dp.snap.forEach(([it, sx, sy]) => { it.x = sx; it.y = sy; });
+    dp = null; layoutAll();
+  }
+
+  /* Widening a widget into its neighbours on the same line slides them right, then narrows them
+     (never below 2 columns), before anything is pushed down to the next line. */
+  function makeRoom(it, c0, h0){
+    /* only what stood beside it on its line before the resize (not what sits under it) */
+    const row = items.filter(x => x !== it && x.y < it.y + h0 && it.y < x.y + x.h && x.x >= it.x + c0).sort((a, b) => a.x - b.x);
+    let edge = it.x + it.cols;
+    row.forEach(x => {
+      if (x.x >= edge){ edge = x.x + x.cols; return; }
+      const need = edge - x.x, room = Math.max(0, 12 - (x.x + x.cols)), shift = Math.min(need, room), rest = need - shift;
+      if (rest > 0 && x.cols - rest < 2) return;   /* no room on this line: it goes down instead */
+      x.x += need; x.cols -= rest;
+      edge = x.x + x.cols;
+    });
+  }
+
   /* Keep the free layout in step when the screen gets narrow or wide again (phone stacking). */
   drawAll();
-  return {redraw: drawAll};
+  return {redraw: drawAll, sync, refresh, setEditing, setPeriod, dropPreview, dropEnd, el: id => grid.querySelector('.rp-w[data-id="' + cssEsc(id) + '"]'), zoom: zk, grid, items, isEditing: () => editing};
 }
+/* What makes a widget look different (layout fields excepted: those only move or resize it). */
+const sigOf = it => { const c = {}; Object.keys(it).forEach(k => { if (!/^(x|y|cols|h|af|size|hm|__new)$/.test(k)) c[k] = it[k]; }); return JSON.stringify(c); };
 
+/* Placeholder while a widget's numbers load: a soft shape of what is coming (a number, a chart, rows or a donut). */
+const RMq = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const skelKind = k => /^(section|cover|text|embed|image|video)$/.test(k) ? 'none'
+  : /kpis?$|_kpi$|headline|glance|^aa_(users|sessions|events)$|__(spend|conversions|followers|reach|impressions|postcount|clicks|cpc|ctr|cost)$|-(visits|conv|gimpr)$/.test(k) ? 'num'
+  : /table|campaigns|queries|pages$|posts|latest|inbox|list|movers|catalog|history|journeys|checks/.test(k) ? 'rows'
+  : /donut|by_|channels|devices|assistants|share|_dist/.test(k) ? 'donut' : 'chart';
+function skelHtml(type){
+  const k = skelKind(type);
+  const inner = k === 'none' ? '' : k === 'num' ? '<i class="a"></i><i class="b"></i>'
+    : k === 'rows' ? '<i></i><i></i><i></i><i></i><i></i>'
+    : k === 'donut' ? '<i class="o"></i><span><i></i><i></i><i></i></span>'
+    : '<span>' + [42, 64, 50, 78, 58, 88, 70, 94].map(h => '<i style="height:' + h + '%"></i>').join('') + '</span>';
+  return '<div class="rp-load rp-skel rp-skel-' + k + '" role="status" aria-label="Loading">' + inner + '</div>';
+}
 const cssEsc = s => (window.CSS && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, '\\$&');
 const pdfIcon = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
 /* Libraries for the PDF, loaded only when someone asks for one (same pinned files as the tool). */

@@ -187,7 +187,7 @@ const PAGE_TPL = [
 /* Paid and social pages come from the report's own channel pages (Google Ads, Meta Ads, Facebook, Instagram, LinkedIn). */
 (() => { const add = () => { const RA = window.EdgeReportsApp; if (!RA || !RA.CH_PAGES){ setTimeout(add, 400); return; } const P = RA.CH_PAGES();
   Object.keys(P).forEach(src => { if (PAGE_TPL.some(t => t[0] === P[src][0])) return; PAGE_TPL.push([P[src][0], P[src][1].map(([t, c]) => [t, c === 12 ? 'xl' : c >= 8 ? 'l' : 's', c])]); }); }; add(); })();
-const ED = {v: null, c: null, ctx: null, R: null, undo: [], redo: [], tab: 'design', preview: false, zoom: 1, saving: 0, lastSaved: 0};
+const ED = {v: null, c: null, ctx: null, R: null, undo: [], redo: [], tab: 'design', preview: false, zoom: 1, zfit: true, saving: 0, lastSaved: 0, B: null};
 
 const D = () => ED.mode === 'team' ? ED.R.team : ED.R.client;
 const periodsOf = () => { const A = RA(); return ED.mode === 'team' ? A.PERIODS.map(p => String(p[0])).filter(p => A.validPeriod(p)) : A.clientPeriods(ED.R); };
@@ -200,6 +200,10 @@ function draw(v, c, ctx, R, mode){
   if (TEAM()) ED.tab = 'design';
   if (!same){ ED.undo = []; ED.redo = []; ED.preview = false; ED.tab = 'design'; }
   document.body.classList.add('aab-on');
+  /* Drawn again (a teammate's change, branding, another tab): the page keeps its height and every widget its last picture. */
+  const keepH = v.offsetHeight; if (same && keepH > 300){ v.style.minHeight = keepH + 'px'; clearTimeout(ED._mh); ED._mh = setTimeout(() => { v.style.minHeight = ''; }, 1500); }
+  ED.prevEls = null;
+  if (same){ ED.prevEls = {}; v.querySelectorAll('[data-board] .rp-grid > .rp-w').forEach(e => { ED.prevEls[e.dataset.id] = e; }); }
   const L = A.logosFor(c, D()), periods = periodsOf();
   const per = periods.indexOf(String(D().period)) > -1 ? String(D().period) : (TEAM() && periods.indexOf('30') > -1 ? '30' : periods[0]);
   const plabel = k => (A.PERIODS.find(p => p[0] === String(k)) || [0, k])[1];
@@ -210,21 +214,26 @@ function draw(v, c, ctx, R, mode){
       (TEAM() ? '<div class="aab-tc"><button type="button" class="on">Design</button></div>' : '<div class="aab-tc"><button type="button" data-tab="design" class="' + (ED.tab === 'design' ? 'on' : '') + '">Design</button><button type="button" data-tab="shares" class="' + (ED.tab === 'shares' ? 'on' : '') + '">Shares</button></div>') +
       '<div class="aab-tr">' + (TEAM() ? '<button type="button" class="aab-b" data-reset>Reset layout</button><button type="button" class="aab-b dark" data-tlink>' + I.share + 'Copy team link</button>' : '<button type="button" class="aab-b" data-sched>' + I.sched + 'Schedule</button><button type="button" class="aab-b dark" data-share>' + I.share + 'Share</button>') + '</div></div>' +
     '<div class="aab-bar"><span class="aab-live"><i></i>Live data</span><button type="button" class="aab-ib" data-undo title="Undo (Ctrl+Z)"' + (ED.undo.length ? '' : ' disabled') + '>' + I.undo + '</button><button type="button" class="aab-ib" data-redo title="Redo"' + (ED.redo.length ? '' : ' disabled') + '>' + I.redo + '</button>' +
-      '<span style="flex:1"></span><button type="button" class="aab-b ghost" data-setup>' + I.grid + 'Page Setup</button><button type="button" class="aab-b ghost" data-tpls>' + I.copy + 'Templates</button>' +
+      '<span style="flex:1"></span><button type="button" class="aab-b ghost aab-ed-only" data-tidy title="Give widgets on the same line the same height, and close the gaps">' + SVG('<path d="M4 6h16M4 12h16M4 18h10"/>') + 'Tidy up</button><button type="button" class="aab-b ghost" data-setup>' + I.grid + 'Page Setup</button><button type="button" class="aab-b ghost" data-tpls>' + I.copy + 'Templates</button>' +
       '<div class="aab-dd"><button type="button" class="aab-b ghost" data-per>' + I.cal + esc(plabel(per)) + ' <span class="car">▾</span></button></div>' +
-      (ED.preview ? '<button type="button" class="aab-b dark aab-editb" data-prev>' + I.pencil + 'Edit</button>' : '<button type="button" class="aab-b ghost" data-prev>' + I.play + 'Preview</button><button type="button" class="aab-b dark aab-saveb" data-save title="Save the report and see it as the client will">' + I.check + 'Save</button>') + '<span class="aab-saved" data-saved>' + I.cloud + 'Auto saved</span>' + (ED.preview ? '' : '<button type="button" class="aab-b ghost aab-libt' + (libOpen() ? ' on' : '') + '" data-libt title="Show or hide the widget panel">' + I.metrics + 'Widgets</button>') + '</div>' +
-    '<div class="aab-body' + (!ED.preview && libOpen() ? ' has-lib' : '') + '" data-design' + (ED.tab === 'design' ? '' : ' hidden') + '><aside class="aab-pages"><div class="aab-ph"><b>Pages</b><button type="button" class="aab-b small" data-addpage>' + I.plus + 'Add</button></div><div class="aab-pl" data-pages></div></aside>' +
+      '<span class="aab-saved" data-saved aria-live="polite">' + I.cloud + '<span data-savedt>All changes saved</span></span>' +
+      '<button type="button" class="aab-b ghost aab-ed-only" data-prev title="See it as the client will (P)">' + I.play + 'Preview</button>' +
+      '<button type="button" class="aab-b dark aab-saveb aab-ed-only" data-save title="Save the report and see it as the client will (Ctrl+S)"><span class="aab-sv-i">' + I.check + '</span><span class="aab-sv-t">Save</span></button>' +
+      '<button type="button" class="aab-b dark aab-editb aab-pv-only" data-edit2 title="Back to editing (E)">' + I.pencil + 'Edit</button>' +
+      '<button type="button" class="aab-b ghost aab-libt aab-ed-only' + (libOpen() ? ' on' : '') + '" data-libt title="Show or hide the widget panel">' + I.metrics + 'Widgets</button></div>' +
+    '<div class="aab-body' + (libOpen() ? ' has-lib' : '') + '" data-design' + (ED.tab === 'design' ? '' : ' hidden') + '><aside class="aab-pages"><div class="aab-ph"><b>Pages</b><button type="button" class="aab-b small" data-addpage>' + I.plus + 'Add</button></div><div class="aab-pl" data-pages></div></aside>' +
       '<div class="aab-canvas" data-canvas><div class="aab-panel" data-panel></div><div class="aab-sheet" data-sheet style="--z:' + ED.zoom + '"><div class="aab-shead">' + (L.agencyLogo ? '<img alt="EDGE" src="' + esc(L.agencyLogo) + '" onerror="this.remove()">' : '<b>EDGE</b>') +
         '<div><div>' + esc(c.name) + '</div><div data-month></div></div></div><div data-board></div></div></div>' +
-      (ED.preview ? '' : '<aside class="aab-lib" data-lib' + (libOpen() ? '' : ' hidden') + '></aside>') + '</div>' +
-    (ED.preview && ED.tab === 'design' ? '<button type="button" class="aab-fab" data-fab title="Edit this report">' + I.pencil + '<span>Edit report</span></button>' : '') +
+      '<aside class="aab-lib" data-lib' + (libOpen() ? '' : ' hidden') + '></aside></div>' +
     '<div class="aab-shares" data-shares' + (ED.tab === 'shares' ? '' : ' hidden') + '></div>' +
-    '<div class="aab-zoom"><button type="button" class="aab-ib" data-z="-">' + I.minus + '</button><span data-zl>' + Math.round(ED.zoom * 100) + '%</span><button type="button" class="aab-ib" data-z="+">' + I.plus + '</button><button type="button" class="aab-ib" data-z="fit" title="Fit">' + I.expand + '</button></div>' +
+    '<div class="aab-zoom"><button type="button" class="aab-ib" data-z="-" title="Zoom out">' + I.minus + '</button><button type="button" class="aab-zl" data-z="fit" data-zl title="Fit to the window">' + (ED.zfit ? 'Fit' : Math.round(ED.zoom * 100) + '%') + '</button><button type="button" class="aab-ib" data-z="+" title="Zoom in">' + I.plus + '</button></div>' +
   '</div>';
   v.querySelector('[data-month]').textContent = monthLabel(A.rangeOf(per));
+  ED.per = per;
   board(per);
   wire(per, periods, plabel);
   if (ED.tab === 'shares') shares();
+  fitZoom(true);
 }
 const monthLabel = R => { try{ const d = new Date(String(R.end).slice(0, 10) + 'T12:00:00'); return d.toLocaleDateString('en-CA', {month: 'long', year: 'numeric'}); }catch(e){ return ''; } };
 
@@ -234,7 +243,7 @@ function remember(){ ED.undo.push(ED._last || snapshot()); if (ED.undo.length > 
 function saved(){
   const A = RA(); persistDoc(A);
   const s = ED.v && ED.v.querySelector('[data-saved]');
-  if (s){ s.classList.add('busy'); s.innerHTML = I.cloud + 'Saving…'; clearTimeout(ED._st); ED._st = setTimeout(() => { if (s.isConnected){ s.classList.remove('busy'); s.innerHTML = I.cloud + 'Auto saved'; } }, 700); }
+  if (s){ const t = s.querySelector('[data-savedt]'); s.classList.add('busy'); if (t) t.textContent = 'Saving…'; clearTimeout(ED._st); ED._st = setTimeout(() => { if (s.isConnected){ s.classList.remove('busy'); s.classList.add('ok'); stamp(true); setTimeout(() => s.classList.remove('ok'), 900); } }, 520); }
   const u = ED.v && ED.v.querySelector('[data-undo]'), r = ED.v && ED.v.querySelector('[data-redo]');
   if (u) u.disabled = !ED.undo.length; if (r) r.disabled = !ED.redo.length;
 }
@@ -244,15 +253,17 @@ function board(per){
   const L = A.logosFor(c, D());
   ED._last = snapshot();
   const team = TEAM();
-  A.renderBoard(host, Object.assign({mode: ED.mode, aa: true, bare: true, title: D().title, items: D().items, period: per, ctx: ED.ctx,
-    editable: !ED.preview, startEditing: !ED.preview, periods: periodsOf(), showDates: false, brand: D().brand, clientName: c.name,
+  /* Always built for editing: Preview only hides the tools, so switching is instant and nothing redraws. */
+  ED.B = A.renderBoard(host, Object.assign({mode: ED.mode, aa: true, bare: true, title: D().title, items: D().items, period: per, ctx: ED.ctx,
+    editable: true, startEditing: !ED.preview, periods: periodsOf(), showDates: false, brand: D().brand, clientName: c.name, prevEls: ED.prevEls,
+    onDuplicate: it => duplicate(it),
     pushed: team ? new Set(R.client.items.map(x => x.from).filter(Boolean)) : undefined,
     onPush: team && A.pushToClient ? it => A.pushToClient(c, it) : undefined,
     onShareWidget: team && A.shareWidget ? it => A.shareWidget(c, it, per) : undefined,
     emptyHtml: '<h3>Start your ' + (team ? 'team ' : '') + 'report</h3><div>Add a page from the left, use the ' + (team ? 'standard team layout' : 'monthly template') + ', or insert a single widget.</div><div style="margin-top:14px;display:flex;gap:8px;justify-content:center"><button class="aiv-btn go" type="button" data-aab-tpl>' + (team ? 'Use the standard layout' : 'Use the monthly template') + '</button><button class="aiv-btn" type="button" data-aab-ins>+ Add a widget</button></div>',
     autoFit: true, onAutoFit: () => { ED.fitOnce = false; persistDoc(A); ED._last = snapshot(); },
-    onDeleted: t => FX().toast(t + ' removed', 'del', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)}),
-    onItems: () => { remember(); ED._last = snapshot(); saved(); pages(); },
+    onDeleted: t => { FX().toast(t + ' removed', 'del', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)}); if (Lib.sel && !D().items.some(i => i.id === Lib.sel)){ Lib.sel = ''; if (Lib.tab === 'sel') Lib.tab = 'add'; Lib.mount(); } },
+    onItems: () => { remember(); ED._last = snapshot(); saved(); pages(); Lib.mark(); },
     onPeriod: () => {}}, L));
   const t = host.querySelector('[data-aab-tpl]'); if (t) t.addEventListener('click', e => { remember(); if (TEAM()){ R.team.items = A.teamDefault(); delete R.team.free; persistDoc(A); redrawBoard(); FX().done(e.target, 'Standard team layout added'); } else if (window.EDGE_OS && EDGE_OS.reporting) { ED.fitOnce = true; EDGE_OS.reporting.buildTemplate(c, true); draw(ED.v, c, ED.ctx, A.reportsOf(c), 'client'); } });
   const ins = host.querySelector('[data-aab-ins]'); if (ins) ins.addEventListener('click', e => insertAt(null, e.currentTarget));
@@ -280,7 +291,8 @@ function pageList(){
 function pages(){
   const host = ED.v && ED.v.querySelector('[data-pages]'); if (!host) return;
   const P = pageList();
-  host.innerHTML = P.length ? P.map((p, i) => '<div class="aab-pg" draggable="true" data-i="' + i + '"><span class="aab-grip">' + I.drag + '</span><button type="button" class="aab-pgn" data-go="' + i + '">' + esc(p.label) + '</button>' +
+  const onI = (host.querySelector('.aab-pg.on') || {dataset: {}}).dataset.i;
+  host.innerHTML = P.length ? P.map((p, i) => '<div class="aab-pg' + (String(i) === onI ? ' on' : '') + '" draggable="true" data-i="' + i + '"><span class="aab-grip">' + I.drag + '</span><button type="button" class="aab-pgn" data-go="' + i + '" title="' + esc(p.label) + ' · ' + (p.items.length - (p.anchor ? 1 : 0)) + ' widgets">' + esc(p.label) + '</button>' +
     (p.anchor ? '<button type="button" class="aab-ib tiny" data-pm="' + i + '" title="Page options">' + I.dots + '</button>' : '') + '</div>').join('') : '<div class="aab-pg-none">No pages yet</div>';
   host.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
     const p = P[+b.dataset.go], el = p.anchor ? ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]') : ED.v.querySelector('[data-sheet]');
@@ -298,6 +310,35 @@ function pages(){
     row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('over'); const to = +row.dataset.i; if (from < 0 || from === to) return; movePage(P, from, to); });
   });
 }
+/* The page you are reading is marked in the Pages list. */
+let spyT = 0;
+addEventListener('scroll', () => {
+  if (spyT) return;
+  spyT = setTimeout(() => {
+    spyT = 0;
+    const v = ED.v; if (!v || !v.isConnected || !v.offsetParent) return;
+    const host = v.querySelector('[data-pages]'); if (!host) return;
+    const P = pageList(), mid = innerHeight * 0.35; let on = 0;
+    P.forEach((p, i) => { const el = p.anchor && v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]'); if (el && el.getBoundingClientRect().top < mid) on = i; });
+    host.querySelectorAll('.aab-pg').forEach(x => x.classList.toggle('on', +x.dataset.i === on));
+  }, 90);
+}, {passive: true});
+/* Tidy: widgets that start on the same line get the same height, and everything closes up. */
+function tidy(P){
+  const items = D().items, A = RA(), GAP = A.GAP || 16;
+  let changed = 0;
+  remember();
+  P.forEach(p => {
+    const ws = p.items.filter(i => i.type !== 'section' && i.type !== 'cover').sort((a, b) => a.y - b.y || a.x - b.x);
+    let row = [];
+    const flush = () => { if (row.length > 1){ const h = Math.max(...row.map(i => i.h)); row.forEach(i => { if (i.h !== h){ i.h = h; i.af = 1; changed++; } }); } row = []; };
+    ws.forEach(it => { if (row.length && it.y > row[0].y + 40) flush(); row.push(it); });
+    flush();
+  });
+  if (!changed){ ED.undo.pop(); FX().toast('Already tidy: every row lines up', 'ok'); return; }
+  saved(); apply();
+  FX().toast('Tidied: ' + changed + ' widget' + (changed === 1 ? '' : 's') + ' lined up', 'ok', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
 function restack(P){
   const GAP = RA().GAP || 16; let y = 0;
   P.forEach(p => { const d = y - p.top; p.items.forEach(it => { it.y += d; }); y = p.bottom + d + GAP; });
@@ -307,24 +348,25 @@ function movePage(P, from, to){
   const m = P.splice(from, 1)[0]; P.splice(to, 0, m);
   restack(P);
   D().items.sort((a, b) => a.y - b.y || a.x - b.x);
-  saved(); redrawBoard();
+  saved(); apply();
   FX().toast('Moved “' + m.label + '”', 'ok');
 }
 function pageMenu(p, btn){
   closeMenus();
   const m = document.createElement('div'); m.className = 'aab-menu';
-  m.innerHTML = '<button type="button" data-a="rename">Rename</button><button type="button" data-a="add">Add a widget to this page</button><button type="button" data-a="del" class="bad">Delete page</button>';
+  m.innerHTML = '<button type="button" data-a="rename">Rename</button><button type="button" data-a="add">Add a widget to this page</button><button type="button" data-a="tidy">Line up this page</button><button type="button" data-a="del" class="bad">Delete page</button>';
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style.top = (r.bottom + 4) + 'px';
   m.addEventListener('click', e => {
     const a = (e.target.closest('[data-a]') || {}).dataset; if (!a) return; closeMenus();
-    if (a.a === 'rename'){ const el = ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]'); const n = prompt('Page name', p.label); if (n == null || !n.trim()) return; remember(); p.anchor.cfg = Object.assign({}, p.anchor.cfg, p.anchor.type === 'cover' ? {heading: n.trim()} : {heading: n.trim()}); saved(); redrawBoard(); }
+    if (a.a === 'rename'){ const el = ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]'); const n = prompt('Page name', p.label); if (n == null || !n.trim()) return; remember(); p.anchor.cfg = Object.assign({}, p.anchor.cfg, {heading: n.trim()}); saved(); apply(); }
+    if (a.a === 'tidy'){ tidy([p]); return; }
     if (a.a === 'add'){ const last = p.items.slice().sort((x, y) => (x.y + x.h) - (y.y + y.h)).pop(); insertAt(last, btn); }
     if (a.a === 'del'){
       if (!confirm('Delete the page “' + p.label + '” and the ' + (p.items.length - 1) + ' widget' + (p.items.length === 2 ? '' : 's') + ' on it? You can undo this.')) return;
       remember(); const gone = new Set(p.items.map(i => i.id));
-      D().items = D().items.filter(i => !gone.has(i.id));
-      restack(pageList()); saved(); redrawBoard(); FX().toast('Page deleted', 'del');
+      setItems(D().items.filter(i => !gone.has(i.id)));
+      restack(pageList()); saved(); apply(); FX().toast('Page deleted', 'del', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
     }
   });
   setTimeout(() => document.addEventListener('mousedown', awayMenu, true), 0);
@@ -350,7 +392,7 @@ function addPage(btn){
     t[1].forEach(d => { const it = A.newItem(d[0], d[1]); const cols = d[2] || A.SIZE_COLS[d[1]] || 6, h = A.defH(it);
       if (cx + cols > 12){ y += rowH + GAP; cx = 0; rowH = 0; }
       Object.assign(it, {x: cx, y, cols, h, __new: 1}); items.push(it); cx += cols; rowH = Math.max(rowH, h); });
-    saved(); redrawBoard();
+    saved(); apply();
     setTimeout(() => { const el = ED.v.querySelector('.rp-w[data-id="' + sec.id + '"]'); if (el){ el.scrollIntoView({behavior: RM() ? 'auto' : 'smooth', block: 'start'}); FX().done(el, 'Page added: ' + name); } }, 120);
   });
   setTimeout(() => document.addEventListener('mousedown', awayMenu, true), 0);
@@ -364,13 +406,15 @@ function handles(){
   if (!plus){ plus = document.createElement('button'); plus.type = 'button'; plus.className = 'aab-plus'; plus.title = 'Insert a widget here'; plus.innerHTML = I.plus; sheet.appendChild(plus); }
   let target = null;
   grid.addEventListener('mousemove', e => {
-    const w = e.target.closest('.rp-w'); if (!w || w === target) return;
+    if (document.body.classList.contains('rp-moving') || document.body.classList.contains('rp-resizing')){ plus.classList.remove('on'); return; }
+    const w = e.target.closest('.rp-w'); if (!w) return;
     target = w;
     const sr = sheet.getBoundingClientRect(), r = w.getBoundingClientRect(), z = ED.zoom || 1;
     plus.style.left = ((r.left + r.width / 2 - sr.left) / z) + 'px'; plus.style.top = ((r.bottom - sr.top) / z + 8) + 'px';
     plus.classList.add('on');
   });
   sheet.addEventListener('mouseleave', () => { plus.classList.remove('on'); target = null; });
+  grid.addEventListener('pointerdown', () => plus.classList.remove('on'));
   plus.onclick = () => { if (!target) return; const it = D().items.find(i => i.id === target.dataset.id); insertAt(it, plus); };
 }
 function insertAt(after, anchor){
@@ -379,13 +423,124 @@ function insertAt(after, anchor){
     const it = A.newItem(k), items = D().items, GAP = A.GAP || 16;
     const cols = A.SIZE_COLS[it.size] || 6, h = A.defH(it);
     const y = after ? after.y + after.h + 1 : (items.length ? Math.max.apply(null, items.map(i => (i.y || 0) + (i.h || 0))) + GAP : 0);
-    Object.assign(it, {x: 0, y, cols, h, __new: 1});
+    Object.assign(it, {x: after ? Math.min(after.x || 0, 12 - cols) : 0, y, cols, h, __new: 1});
     items.push(it);
-    saved(); redrawBoard();
-    setTimeout(() => { const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el){ el.scrollIntoView({behavior: RM() ? 'auto' : 'smooth', block: 'center'}); FX().done(el, 'Added: ' + A.W[k].t); } }, 150);
+    saved(); apply({pin: it});
+    Lib.sel = it.id; Lib.mark();
+    FX().toast('Added: ' + A.W[k].t, 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
   }});
 }
-function redrawBoard(){ const periods = periodsOf(); const per = periods.indexOf(String(D().period)) > -1 ? String(D().period) : (TEAM() && periods.indexOf('30') > -1 ? '30' : periods[0]); board(per); }
+function redrawBoard(){ const periods = periodsOf(); const per = periods.indexOf(String(D().period)) > -1 ? String(D().period) : (TEAM() && periods.indexOf('30') > -1 ? '30' : periods[0]); ED.per = per; board(per); }
+/* The report changed: show it in place (moved widgets glide, changed ones redraw over their last picture, nothing reloads). */
+function apply(opt){
+  const host = ED.v && ED.v.querySelector('[data-board]');
+  if (ED.B && ED.B.sync && host && host.contains(ED.B.grid)) ED.B.sync(opt); else redrawBoard();
+  ED._last = snapshot();
+  pages(); Lib.mark();
+}
+/* Swap the report's widgets without breaking the board's hold on the list. */
+function setItems(list){ const a = D().items; a.splice(0, a.length, ...list); }
+function duplicate(it){
+  const A = RA(); remember();
+  const cp = JSON.parse(JSON.stringify(it)); cp.id = A.newItem(it.type).id; cp.y = (it.y || 0) + (it.h || 0) + 1; cp.__new = 1; delete cp.from;
+  D().items.push(cp); saved(); apply({pin: cp});
+  Lib.sel = cp.id; if (Lib.tab === 'sel') Lib.mount(); else Lib.mark();
+  FX().toast('Duplicated', 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
+
+/* ---------- zoom: the sheet keeps one width (edit and preview lay out the same) and is scaled to fit ---------- */
+const SHEET_W = 1000;
+function fitZoom(){
+  const v = ED.v; if (!v) return;
+  const sheet = v.querySelector('[data-sheet]'), canvas = v.querySelector('[data-canvas]'), zl = v.querySelector('[data-zl]');
+  if (!sheet || !canvas || !canvas.offsetParent) return;
+  let z = ED.zoom;
+  if (innerWidth <= 900) z = 1;
+  else if (ED.zfit){
+    const cs = getComputedStyle(canvas), avail = canvas.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    z = Math.max(0.5, Math.min(1, Math.floor(avail / SHEET_W * 100) / 100));
+    ED.zoom = z;
+  }
+  if (String(sheet.style.getPropertyValue('--z')) !== String(z)) sheet.style.setProperty('--z', z);
+  /* where the page's own sticky headers end: the tool bar parks right under them */
+  let stick = 0;
+  document.querySelectorAll('#topNav, .topnav, .topbar').forEach(h => { const cs = getComputedStyle(h); if ((cs.position === 'sticky' || cs.position === 'fixed') && h.offsetParent !== null) stick = Math.max(stick, (parseFloat(cs.top) || 0) + h.offsetHeight); });
+  const root = v.querySelector('.aab'); if (root && stick) root.style.setProperty('--aab-stick', stick + 'px');
+  if (zl) zl.textContent = ED.zfit ? 'Fit · ' + Math.round(z * 100) + '%' : Math.round(z * 100) + '%';
+}
+let zT = 0;
+addEventListener('resize', () => { clearTimeout(zT); zT = setTimeout(() => { if (ED.v && ED.v.isConnected) fitZoom(); }, 120); });
+/* Glide the sheet from where it was to where it is (zoom or panels changed), keeping your place on the page. */
+function glideSheet(change){
+  const v = ED.v, sheet = v && v.querySelector('[data-sheet]');
+  if (!sheet){ change(); return; }
+  const r0 = sheet.getBoundingClientRect(), z0 = parseFloat(sheet.style.getPropertyValue('--z')) || 1;
+  const vTop = Math.max(0, (v.querySelector('.aab-bar') || v).getBoundingClientRect().bottom);
+  const rel = (vTop - r0.top) / z0;
+  change();
+  const r1a = sheet.getBoundingClientRect(), z1 = parseFloat(sheet.style.getPropertyValue('--z')) || 1;
+  if (rel > 0){ const want = r1a.top + rel * z1; window.scrollBy(0, want - vTop); }
+  if (RM()) return;
+  const r1 = sheet.getBoundingClientRect();
+  const dx = r0.left - r1.left, dy = r0.top - r1.top, k = r0.width / (r1.width || 1);
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(k - 1) < .005) return;
+  sheet.style.transition = 'none'; sheet.style.transformOrigin = '0 0';
+  sheet.style.transform = 'translate(' + (dx / z1) + 'px,' + (dy / z1) + 'px) scale(' + k + ')';
+  void sheet.offsetWidth;
+  sheet.style.transition = 'transform .42s cubic-bezier(.2,.8,.2,1)'; sheet.style.transform = '';
+  clearTimeout(sheet._gT); sheet._gT = setTimeout(() => { sheet.style.transition = ''; sheet.style.transformOrigin = ''; }, 460);
+}
+
+/* ---------- Edit / Preview: one class, no redraw ---------- */
+function setMode(pv){
+  pv = !!pv;
+  const v = ED.v, root = v && v.querySelector('.aab'); if (!root) return;
+  if (ED.preview === pv && root.classList.contains('preview') === pv) return;
+  closePicker(); closeMenus();
+  glideSheet(() => {
+    ED.preview = pv;
+    root.classList.toggle('preview', pv);
+    if (ED.B && ED.B.setEditing) ED.B.setEditing(!pv);
+    const plus = v.querySelector('.aab-plus'); if (plus) plus.classList.remove('on');
+    fabOn(pv && ED.tab === 'design');
+    if (!pv){ const lib = v.querySelector('[data-lib]'); if (lib && !lib.hidden) Lib.mount(); }
+    fitZoom();
+  });
+}
+
+function fabOn(on){
+  const root = ED.v && ED.v.querySelector('.aab'); if (!root) return;
+  let fab = root.querySelector('[data-fab]');
+  if (on && !fab){
+    fab = document.createElement('button'); fab.type = 'button'; fab.className = 'aab-fab'; fab.dataset.fab = ''; fab.title = 'Edit this report (E)';
+    fab.innerHTML = I.pencil + '<span>Edit report</span>'; fab.addEventListener('click', () => setMode(false)); root.appendChild(fab);
+  } else if (!on && fab){ fab.removeAttribute('data-fab'); fab.classList.add('out'); setTimeout(() => fab.remove(), 220); }
+}
+/* ---------- Save: the button answers, the sheet shines, the report turns to what the client sees ---------- */
+function doSave(btn){
+  const A = RA();
+  if (btn.classList.contains('busy')) return;
+  persistDoc(A);
+  stamp(true);
+  if (RM()){ setMode(true); FX().toast('Report saved', 'ok'); return; }
+  btn.classList.add('busy');
+  setTimeout(() => { btn.classList.remove('busy'); btn.classList.add('done'); }, 180);
+  const sheet = ED.v.querySelector('[data-sheet]');
+  if (sheet){ sheet.classList.remove('aab-shine'); void sheet.offsetWidth; sheet.classList.add('aab-shine'); setTimeout(() => sheet.classList.remove('aab-shine'), 1100); }
+  setTimeout(() => {
+    setMode(true);
+    btn.classList.remove('done');
+    const e = ED.v && ED.v.querySelector('[data-edit2]'); if (e) FX().done(e, 'Report saved: this is what the client sees');
+  }, 560);
+}
+/* "Saved just now", then "Saved 3 min ago" as time passes. */
+function stamp(now){
+  if (now) ED.lastSaved = Date.now();
+  const t = ED.v && ED.v.querySelector('[data-savedt]'); if (!t) return;
+  const s = ED.lastSaved ? Math.round((Date.now() - ED.lastSaved) / 1000) : -1;
+  t.textContent = s < 0 ? 'All changes saved' : s < 45 ? 'Saved just now' : s < 3600 ? 'Saved ' + Math.max(1, Math.round(s / 60)) + ' min ago' : 'All changes saved';
+}
+setInterval(() => { if (ED.v && ED.v.isConnected) stamp(); }, 30000);
 
 function wire(per, periods, plabel){
   const v = ED.v, A = RA(), c = ED.c, R = ED.R;
@@ -395,19 +550,30 @@ function wire(per, periods, plabel){
     tEl.addEventListener('blur', () => { const t = tEl.textContent.trim(); if (t && t !== (D().title || '')){ D().title = t; saved(); FX().toast('Report renamed', 'ok'); } });
   }
   const re = (m) => draw(v, c, ED.ctx, R, ED.mode);
-  v.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { ED.tab = b.dataset.tab; re(); }));
+  const showTab = t => {
+    ED.tab = t;
+    v.querySelectorAll('.aab-tc [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    const d = v.querySelector('[data-design]'), sh = v.querySelector('[data-shares]');
+    if (d) d.hidden = t !== 'design'; if (sh){ sh.hidden = t !== 'shares'; if (t === 'shares') shares(); }
+    const fab = v.querySelector('[data-fab]'); if (fab) fab.hidden = t !== 'design';
+    if (t === 'design') fitZoom();
+  };
+  v.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
   const sch = v.querySelector('[data-sched]'); if (sch) sch.addEventListener('click', () => { if (window.EDGE_OS && EDGE_OS.reporting) EDGE_OS.reporting.drawer(c); });
-  const sh = v.querySelector('[data-share]'); if (sh) sh.addEventListener('click', () => { ED.tab = 'shares'; re(); });
+  const sh = v.querySelector('[data-share]'); if (sh) sh.addEventListener('click', () => showTab('shares'));
   const tl = v.querySelector('[data-tlink]'); if (tl) tl.addEventListener('click', async e => { const u = A.teamUrl ? A.teamUrl(c, 'rteam') : location.href; try{ await navigator.clipboard.writeText(u); }catch(err){} FX().done(e.currentTarget, 'Team link copied'); });
   const rs = v.querySelector('[data-reset]'); if (rs) rs.addEventListener('click', () => { if (!confirm('Put the team report back to the standard widgets and layout? You can undo this.')) return; remember(); R.team.items = A.teamDefault(); delete R.team.free; persistDoc(A); redrawBoard(); FX().toast('Team report reset', 'sync'); });
   v.querySelector('[data-undo]').addEventListener('click', () => undo(-1));
   v.querySelector('[data-redo]').addEventListener('click', () => undo(1));
   v.querySelector('[data-addpage]').addEventListener('click', e => addPage(e.currentTarget));
+  const td = v.querySelector('[data-tidy]'); if (td) td.addEventListener('click', () => tidy(pageList()));
   v.querySelector('[data-tpls]').addEventListener('click', () => A.openTemplates(c));
-  v.querySelector('[data-prev]').addEventListener('click', () => { ED.preview = !ED.preview; re(); });
-  const sv = v.querySelector('[data-save]'); if (sv) sv.addEventListener('click', e => { const b = e.currentTarget; persistDoc(A); ED.preview = true; re(); setTimeout(() => FX().done(ED.v.querySelector('[data-prev]') || b, 'Report saved'), 40); });
-  const fab = v.querySelector('[data-fab]'); if (fab) fab.addEventListener('click', () => { ED.preview = false; re(); });
-  const lt = v.querySelector('[data-libt]'); if (lt) lt.addEventListener('click', () => { libOpen(!libOpen()); lt.classList.toggle('on', libOpen()); const a = v.querySelector('[data-lib]'); if (a) a.hidden = !libOpen(); v.querySelector('.aab-body').classList.toggle('has-lib', libOpen()); if (libOpen()) Lib.mount(); });
+  v.querySelector('[data-prev]').addEventListener('click', () => setMode(true));
+  v.querySelector('[data-edit2]').addEventListener('click', () => setMode(false));
+  const sv = v.querySelector('[data-save]'); if (sv) sv.addEventListener('click', e => doSave(e.currentTarget));
+  if (ED.preview) fabOn(true);
+  stamp();
+  const lt = v.querySelector('[data-libt]'); if (lt) lt.addEventListener('click', () => glideSheet(() => { libOpen(!libOpen()); lt.classList.toggle('on', libOpen()); const a = v.querySelector('[data-lib]'); if (a) a.hidden = !libOpen(); v.querySelector('.aab-body').classList.toggle('has-lib', libOpen()); if (libOpen()) Lib.mount(); fitZoom(); }));
   v.querySelector('[data-setup]').addEventListener('click', () => {
     const host = v.querySelector('[data-panel]');
     A.brandPanel(host, Object.assign({brand: D().brand, onBrand: b => { D().brand = b; saved(); re(); }}, A.logosFor(c, D())));
@@ -416,30 +582,84 @@ function wire(per, periods, plabel){
   pb.addEventListener('click', e => {
     e.stopPropagation(); closeMenus();
     const m = document.createElement('div'); m.className = 'aab-menu';
-    m.innerHTML = periods.map(p => '<button type="button" data-p="' + p + '"' + (p === per ? ' class="on"' : '') + '>' + esc(plabel(p)) + '</button>').join('');
+    m.innerHTML = periods.map(p => '<button type="button" data-p="' + p + '"' + (p === ED.per ? ' class="on"' : '') + '>' + esc(plabel(p)) + (p === ED.per ? I.check : '') + '</button>').join('');
     document.body.appendChild(m); const r = pb.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style.top = (r.bottom + 4) + 'px';
-    m.addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (!b) return; closeMenus(); D().period = b.dataset.p; saved(); re(); });
+    m.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-p]'); if (!b) return; closeMenus();
+      const p = b.dataset.p; if (p === ED.per) return;
+      D().period = p; ED.per = p; saved();
+      /* every widget keeps its picture (faded) while the new period's numbers come in */
+      pb.innerHTML = I.cal + esc(plabel(p)) + ' <span class="car">▾</span>';
+      const mo = v.querySelector('[data-month]'); if (mo) mo.textContent = monthLabel(A.rangeOf(p));
+      if (ED.B && ED.B.setPeriod) ED.B.setPeriod(p); else re();
+      pages(); Lib.mark();
+      FX().toast('Showing ' + plabel(p).toLowerCase(), 'sync');
+    });
     setTimeout(() => document.addEventListener('mousedown', awayMenu, true), 0);
   });
   v.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => {
-    const z = b.dataset.z; ED.zoom = z === 'fit' ? 1 : Math.max(0.5, Math.min(1.5, Math.round((ED.zoom + (z === '+' ? 0.1 : -0.1)) * 10) / 10));
-    v.querySelector('[data-sheet]').style.setProperty('--z', ED.zoom); v.querySelector('[data-zl]').textContent = Math.round(ED.zoom * 100) + '%';
+    const z = b.dataset.z;
+    glideSheet(() => {
+      if (z === 'fit'){ ED.zfit = true; }
+      else { ED.zfit = false; ED.zoom = Math.max(0.5, Math.min(1.5, Math.round((ED.zoom + (z === '+' ? 0.1 : -0.1)) * 10) / 10)); }
+      fitZoom();
+    });
   }));
 }
 function undo(dir){
   const from = dir < 0 ? ED.undo : ED.redo, to = dir < 0 ? ED.redo : ED.undo;
   if (!from.length) return;
   to.push(snapshot());
-  D().items = JSON.parse(from.pop());
+  setItems(JSON.parse(from.pop()));
   persistDoc(RA());
-  redrawBoard(); saved();
+  apply(); saved();
+  if (Lib.sel && !D().items.some(i => i.id === Lib.sel)){ Lib.sel = ''; if (Lib.tab === 'sel') Lib.tab = 'add'; Lib.mount(); }
+  else if (Lib.tab === 'sel') Lib.mount();
   FX().toast(dir < 0 ? 'Undone' : 'Redone', 'sync');
 }
+/* Keyboard: Ctrl+Z / Ctrl+Shift+Z undo and redo · Ctrl+S save · Ctrl+D duplicate · Delete removes ·
+   arrows move the selected widget (Shift+←/→ makes it narrower or wider) · Esc lets go · P preview · E edit. */
 document.addEventListener('keydown', e => {
-  if (!ED.v || !ED.v.isConnected || !ED.v.offsetParent || !document.body.classList.contains('aab-on')) return;
+  if (!ED.v || !ED.v.isConnected || !ED.v.offsetParent || !document.body.classList.contains('aab-on') || ED.tab !== 'design') return;
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')){ e.preventDefault(); undo(e.shiftKey ? 1 : -1); }
+  if (document.querySelector('.aab-pick, .aab-menu, .rp-cat-back, .aiv-drawer')) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key;
+  if (mod && (k === 'z' || k === 'Z')){ e.preventDefault(); if (!ED.preview) undo(e.shiftKey ? 1 : -1); return; }
+  if (mod && (k === 'y' || k === 'Y')){ e.preventDefault(); if (!ED.preview) undo(1); return; }
+  if (mod && (k === 's' || k === 'S')){ e.preventDefault(); const b = ED.v.querySelector('[data-save]'); if (b && !ED.preview) doSave(b); else { persistDoc(RA()); stamp(true); FX().toast('Report saved', 'ok'); } return; }
+  if (mod || e.altKey) { if (!(mod && (k === 'd' || k === 'D'))) return; }
+  if (!mod && (k === 'p' || k === 'P') && !ED.preview){ e.preventDefault(); setMode(true); return; }
+  if (!mod && (k === 'e' || k === 'E') && ED.preview){ e.preventDefault(); setMode(false); return; }
+  if (ED.preview) return;
+  const it = Lib.sel && D().items.find(i => i.id === Lib.sel);
+  if (k === 'Escape' && Lib.sel){ Lib.sel = ''; if (Lib.tab === 'sel') Lib.tab = 'add'; Lib.mount(); return; }
+  if (!it) return;
+  if (mod && (k === 'd' || k === 'D')){ e.preventDefault(); duplicate(it); return; }
+  if (k === 'Delete' || k === 'Backspace'){
+    e.preventDefault(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"] [data-del]'); if (el) el.click(); return;
+  }
+  if (/^Arrow(Left|Right|Up|Down)$/.test(k)){
+    e.preventDefault(); nudge(it, k.slice(5).toLowerCase(), e.shiftKey);
+  }
 });
+function nudge(it, dir, grow){
+  const items = D().items, A = RA(), GAP = A.GAP || 16;
+  const before = JSON.stringify([it.x, it.y, it.cols]);
+  remember();
+  if (dir === 'left' || dir === 'right'){
+    const d = dir === 'left' ? -1 : 1;
+    if (grow){ it.cols = Math.max(2, Math.min(12 - (it.x || 0), (it.cols || 6) + d)); const near = Object.keys(A.SIZE_COLS).find(z => A.SIZE_COLS[z] === it.cols); if (near) it.size = near; }
+    else it.x = Math.max(0, Math.min(12 - (it.cols || 6), (it.x || 0) + d));
+  } else {
+    const ov = o => o !== it && o.x < it.x + it.cols && it.x < o.x + o.cols;
+    if (dir === 'up'){ const above = items.filter(o => ov(o) && o.y + o.h <= it.y + 1).sort((a, b) => b.y - a.y)[0]; if (above) it.y = Math.max(0, above.y - 1); }
+    else { const below = items.filter(o => ov(o) && o.y >= it.y + it.h - 1).sort((a, b) => a.y - b.y)[0]; if (below) it.y = below.y + below.h + GAP; }
+  }
+  if (JSON.stringify([it.x, it.y, it.cols]) === before){ ED.undo.pop(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el){ el.classList.remove('aab-bump'); void el.offsetWidth; el.classList.add('aab-bump'); } return; }
+  saved(); apply({pin: it});
+  if (Lib.tab === 'sel') Lib.mount();
+  const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) el.scrollIntoView({block: 'nearest', behavior: RM() ? 'auto' : 'smooth'});
+}
 
 /* Shares: the client link (unchanged), embed code, a new link, and when it next goes out. */
 function shares(){
@@ -557,7 +777,7 @@ function setFormat(it, v){
     it.type = m[0];
     if (it.cfg && it.cfg.title && it.cfg.title === oldT) delete it.cfg.title;
   }
-  saved(); redrawBoard();
+  saved(); apply();
   return true;
 }
 
@@ -582,7 +802,8 @@ const Lib = {
     box.innerHTML = '<label class="aab-ls">' + I.search + '<input type="search" placeholder="Search widgets" value="' + esc(this.q) + '" aria-label="Search widgets"></label>' +
       '<div class="aab-lk">' + [['metrics', 'Metrics'], ['kpis', 'KPIs'], ['tables', 'Tables'], ['text', 'Text'], ['media', 'Media']].map(k => '<button type="button" data-k="' + k[0] + '"' + (this.kind === k[0] ? ' class="on"' : '') + '>' + k[1] + '</button>').join('') + '</div>' +
       (this.kind === 'text' || this.kind === 'media' ? '' : '<div class="aab-lsrc"><button type="button" data-s=""' + (!this.src ? ' class="on"' : '') + '>All</button>' + conn.map(s => '<button type="button" data-s="' + s.k + '"' + (this.src === s.k ? ' class="on"' : '') + ' title="' + esc(s.l) + '">' + srcLogo(s, 14) + '<span>' + esc(s.l.replace(/ \(.*\)$/, '').replace(/^Google /, '')) + '</span></button>').join('') + '</div>') +
-      '<div class="aab-ll" data-ll></div><div class="aab-lhint">Drag a widget onto the report, or click to add it' + (this.sel ? ' under the selected one' : ' at the end') + '.</div>';
+      '<div class="aab-ll" data-ll></div><div class="aab-lhint">Drag a widget onto the report, or click to add it' + (this.sel ? ' under the selected one' : ' at the end') + '.</div>' +
+      '<div class="aab-kbd"><span><b>Ctrl Z</b>undo</span><span><b>Ctrl D</b>duplicate</span><span><b>Del</b>remove</span><span><b>← →</b>move</span><span><b>⇧ ← →</b>width</span><span><b>P</b>preview</span></div>';
     const inp = box.querySelector('input');
     inp.addEventListener('input', () => { this.q = inp.value.trim().toLowerCase(); this.list(); });
     box.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { this.kind = b.dataset.k; this.paintAdd(); }));
@@ -625,7 +846,7 @@ const Lib = {
     L.querySelectorAll('[data-k]').forEach(b => {
       b.addEventListener('click', () => this.add(b.dataset.k));
       b.addEventListener('dragstart', e => { this.dragK = b.dataset.k; b.classList.add('drag'); document.body.classList.add('aab-dragging'); try{ e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'aab:' + b.dataset.k); const g = b.cloneNode(true); g.classList.add('aab-dragimg'); document.body.appendChild(g); e.dataTransfer.setDragImage(g, 20, 18); setTimeout(() => g.remove(), 0); }catch(err){} });
-      b.addEventListener('dragend', () => { this.dragK = ''; b.classList.remove('drag'); document.body.classList.remove('aab-dragging'); this.unmarkDrop(); });
+      b.addEventListener('dragend', () => { this.dragK = ''; this.dropXY = null; b.classList.remove('drag'); document.body.classList.remove('aab-dragging'); this.unmarkDrop(); if (ED.B && ED.B.dropEnd) ED.B.dropEnd(); });
     });
   },
   /* a new widget, x/y in the free layout */
@@ -640,10 +861,9 @@ const Lib = {
     }
     Object.assign(it, {x: Math.max(0, Math.min(12 - cols, x || 0)), y: Math.max(0, y), cols, h, __new: 1});
     items.push(it);
-    saved(); redrawBoard();
-    this.sel = it.id;
-    setTimeout(() => { const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el){ el.scrollIntoView({behavior: RM() ? 'auto' : 'smooth', block: 'nearest'}); FX().flash(el); } this.mark(); }, 140);
-    FX().toast('Added: ' + A.W[k].t, 'add');
+    saved(); apply({pin: it});
+    this.sel = it.id; this.mark();
+    FX().toast('Added: ' + A.W[k].t, 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
   },
   add(k){ this.place(k); },
   /* ---------- dropping onto the report ---------- */
@@ -672,9 +892,21 @@ const Lib = {
   wireSheet(){
     const sheet = ED.v && ED.v.querySelector('[data-sheet]'); if (!sheet || sheet.__lib) return;
     sheet.__lib = 1;
-    sheet.addEventListener('dragover', e => { if (!this.dragK) return; e.preventDefault(); try{ e.dataTransfer.dropEffect = 'copy'; }catch(err){} const d = this.dropAt(e); if (d) this.markDrop(d); });
-    sheet.addEventListener('dragleave', e => { if (!sheet.contains(e.relatedTarget)) this.unmarkDrop(); });
-    sheet.addEventListener('drop', e => { if (!this.dragK) return; e.preventDefault(); const d = this.dropAt(e), k = this.dragK; this.dragK = ''; this.unmarkDrop(); document.body.classList.remove('aab-dragging'); if (d) this.place(k, d.x, d.y); });
+    /* While a widget is dragged over the report, its outline (at its real size) sits where it will land and the others make room. */
+    const size = k => { const A = RA(), it = A.newItem(k); return [A.SIZE_COLS[it.size] || 6, A.defH(it)]; };
+    sheet.addEventListener('dragover', e => {
+      if (!this.dragK) return; e.preventDefault(); try{ e.dataTransfer.dropEffect = 'copy'; }catch(err){}
+      if (ED.B && ED.B.dropPreview){ const z = size(this.dragK); const d = ED.B.dropPreview(e.clientX, e.clientY, z[0], z[1]); if (d){ this.dropXY = d; return; } }
+      const d = this.dropAt(e); if (d) this.markDrop(d);
+    });
+    sheet.addEventListener('dragleave', e => { if (sheet.contains(e.relatedTarget)) return; this.unmarkDrop(); if (ED.B && ED.B.dropEnd) ED.B.dropEnd(); this.dropXY = null; });
+    sheet.addEventListener('drop', e => {
+      if (!this.dragK) return; e.preventDefault();
+      const k = this.dragK, live = this.dropXY; let d = live || this.dropAt(e);
+      this.dragK = ''; this.dropXY = null; this.unmarkDrop(); document.body.classList.remove('aab-dragging');
+      if (ED.B && ED.B.dropEnd) ED.B.dropEnd();
+      if (d) this.place(k, d.x, d.y);
+    });
     /* selecting a widget */
     sheet.addEventListener('click', e => {
       if (ED.preview) return;
@@ -722,8 +954,9 @@ const Lib = {
         else if (Array.isArray(v) ? v.length : String(v || '').trim()) nf[k] = v; else delete nf[k];
         if (Object.keys(nf).length) cfg.flt = nf; else delete cfg.flt;
         const lb = this.host() && this.host().querySelector('[data-lb]'), top = lb ? lb.scrollTop : 0;
-        saved(); redrawBoard();
-        setTimeout(() => { const lb2 = this.host() && this.host().querySelector('[data-lb]'); if (lb2) lb2.scrollTop = top; const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60);
+        saved(); apply();
+        this.paintFilter(host, it, def);
+        setTimeout(() => { const lb2 = this.host() && this.host().querySelector('[data-lb]'); if (lb2) lb2.scrollTop = top; }, 0);
       };
       host.querySelectorAll('[data-fs]').forEach(g => {
         const k = g.dataset.fs, x = fs.find(y => y.k === k);
@@ -740,7 +973,7 @@ const Lib = {
         inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); go(); } });
         inp.addEventListener('change', go);
       });
-      const clr = host.querySelector('[data-fclr]'); if (clr) clr.addEventListener('click', () => { remember(); it.cfg = Object.assign({}, it.cfg); delete it.cfg.flt; saved(); redrawBoard(); FX().toast('Filter cleared', 'sync'); });
+      const clr = host.querySelector('[data-fclr]'); if (clr) clr.addEventListener('click', () => { remember(); it.cfg = Object.assign({}, it.cfg); delete it.cfg.flt; saved(); apply(); this.paintFilter(host, it, def); FX().toast('Filter cleared', 'sync'); });
     });
   },
   /* ---------- Selected ---------- */
@@ -771,23 +1004,21 @@ const Lib = {
       '<div class="aab-lacts"><button type="button" class="aab-b" data-ren>Rename' + (def.form ? ' / edit' : '') + '</button><button type="button" class="aab-b" data-dup>' + I.copy + 'Duplicate</button><button type="button" class="aab-b bad" data-del>Remove</button></div>';
     if (box.querySelector('[data-flt]')) this.paintFilter(box.querySelector('[data-flt]'), it, def);
     box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { if (!b.disabled && setFormat(it, b.dataset.v)){ FX().toast('Now showing as ' + VIZ_NAME[b.dataset.v].toLowerCase(), 'ok'); setTimeout(() => { this.mount(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60); } }));
-    const setPer = v => { if ((v || '') === ownP) return; remember(); it.cfg = Object.assign({}, it.cfg); if (v && A.validPeriod(v)) it.cfg.period = v; else delete it.cfg.period; saved(); redrawBoard(); FX().toast(v ? 'This widget now always shows ' + A.rangeOf(v).label.toLowerCase() : 'This widget follows the report’s dates again', 'ok'); setTimeout(() => this.mount(), 60); };
+    const setPer = v => { if ((v || '') === ownP) return; remember(); it.cfg = Object.assign({}, it.cfg); if (v && A.validPeriod(v)) it.cfg.period = v; else delete it.cfg.period; saved(); apply(); FX().toast(v ? 'This widget now always shows ' + A.rangeOf(v).label.toLowerCase() : 'This widget follows the report’s dates again', 'ok'); setTimeout(() => this.mount(), 60); };
     box.querySelectorAll('[data-ftc]').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.ftc, m = b.dataset.m, cur = (it.cfg && it.cfg.cols && it.cfg.cols[k]) || 'full'; if (m === cur) return;
       remember(); it.cfg = Object.assign({}, it.cfg); it.cfg.cols = Object.assign({}, it.cfg.cols); if (m === 'full') delete it.cfg.cols[k]; else it.cfg.cols[k] = m;
-      saved(); redrawBoard(); FX().toast('Client sees ' + (m === 'hide' ? 'no ' : m === 'short' ? 'a short note in ' : 'everything in ') + b.closest('.aab-ftc-r').firstChild.textContent, 'ok'); setTimeout(() => this.mount(), 60);
+      saved(); apply(); FX().toast('Client sees ' + (m === 'hide' ? 'no ' : m === 'short' ? 'a short note in ' : 'everything in ') + b.closest('.aab-ftc-r').firstChild.textContent, 'ok'); setTimeout(() => this.mount(), 60);
     }));
     box.querySelectorAll('[data-per]').forEach(b => b.addEventListener('click', () => setPer(b.dataset.per)));
     const ps = box.querySelector('[data-persel]'); if (ps) ps.addEventListener('change', () => { if (ps.value) setPer(ps.value); });
-    box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.z; if (it.cols === n) return; remember(); it.cols = n; it.size = sizes.find(z => z[2] === n)[0]; it.x = Math.min(it.x || 0, 12 - n); saved(); redrawBoard(); this.mount(); }));
+    box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.z; if (it.cols === n) return; remember(); it.cols = n; it.size = sizes.find(z => z[2] === n)[0]; it.x = Math.min(it.x || 0, 12 - n); saved(); apply({pin: it}); box.querySelectorAll('[data-z]').forEach(x => x.classList.toggle('on', x === b)); }));
     const el = () => ED.v.querySelector('.rp-w[data-id="' + it.id + '"]');
     box.querySelector('[data-fit]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-rz="s"]'); if (b) b.dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); });
-    const fp = box.querySelector('[data-fullp]'); if (fp) fp.addEventListener('click', () => { remember(); delete it.hm; saved(); redrawBoard(); this.mount(); });
+    const fp = box.querySelector('[data-fullp]'); if (fp) fp.addEventListener('click', () => { remember(); delete it.hm; saved(); apply(); this.mount(); });
     box.querySelector('[data-ren]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-cfg]'); if (b) b.click(); });
     box.querySelector('[data-del]').addEventListener('click', () => { const e = el(); const b = e && e.querySelector('[data-del]'); if (b){ b.click(); setTimeout(() => { if (!D().items.some(i => i.id === it.id)){ this.sel = ''; this.tab = 'add'; this.mount(); } }, 80); } });
-    box.querySelector('[data-dup]').addEventListener('click', () => {
-      remember(); const cp = JSON.parse(JSON.stringify(it)); cp.id = A.newItem(it.type).id; cp.y = it.y + it.h + 1; cp.__new = 1; D().items.push(cp); saved(); redrawBoard(); this.sel = cp.id; setTimeout(() => this.mount(), 120); FX().toast('Duplicated', 'add');
-    });
+    box.querySelector('[data-dup]').addEventListener('click', () => { duplicate(it); this.tab = 'sel'; this.mount(); });
   }
 };
 
@@ -869,7 +1100,7 @@ body.rp-moving .aab .rp-acts,body.rp-resizing .aab .rp-acts{opacity:0 !important
 /* the editor uses the whole width of the window */
 html body.aab-on.os-sec-report:not(.os-rhome):not(#_p1):not(#_p2) #seoStage > .panels{max-width:none !important;margin-left:0 !important;margin-right:0 !important;padding-left:20px !important;padding-right:20px !important}
 /* wider panel, wrapped source chips, folding groups, cards in columns when there's room */
-.aab-body.has-lib{grid-template-columns:200px minmax(0,1fr) clamp(320px,26vw,520px) !important}
+.aab-body.has-lib{grid-template-columns:200px minmax(0,1fr) clamp(300px,22vw,400px) !important}
 html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-ls input{border:0 !important;box-shadow:none !important;background:transparent !important;padding:0 !important;height:34px !important;border-radius:0 !important;outline:0 !important}
 .aab-lsrc{flex-wrap:wrap;overflow:visible !important;margin:10px 0 2px !important;padding:0 !important}
 .aab-lg{margin-top:8px;border:1px solid var(--ln2);border-radius:12px;background:#fff;overflow:hidden}
@@ -909,6 +1140,118 @@ html body:not(#_p1):not(#_p2):not(#_p3) .aab-lib .aab-fq{border:0;background:#FF
 .aab:not(.preview) .rp.editing .rp-w{cursor:pointer}
 @media (max-width:1180px){.aab-body.has-lib{grid-template-columns:minmax(0,1fr) 280px !important}.aab-body.has-lib .aab-pages{display:none}}
 @media (max-width:900px){.aab-body.has-lib{grid-template-columns:1fr !important}.aab-lib{position:static;max-height:none}}
+
+/* ======================================================================
+   REPORT STUDIO: the editor's finish (Dec 2026 rebuild)
+   ====================================================================== */
+/* one sheet width in edit and preview: the layout never reflows, it is only scaled to fit */
+html body .aab .aab-sheet{width:1000px;max-width:none !important;zoom:var(--z,1);margin-left:auto;margin-right:auto;will-change:auto}
+html body .aab .aab-canvas{overflow-x:auto;overflow-y:visible;scrollbar-gutter:stable}
+@media (max-width:900px){html body .aab .aab-sheet{width:auto;zoom:1}}
+/* edit / preview: a class, not a redraw */
+.aab .aab-pv-only{display:none !important}
+.aab.preview .aab-pv-only{display:inline-flex !important}
+.aab.preview .aab-ed-only,.aab.preview .aab-lib,.aab.preview .aab-plus{display:none !important}
+html body .aab.preview .aab-body.has-lib{grid-template-columns:200px minmax(0,1fr) !important}
+@media (max-width:1180px){html body .aab.preview .aab-body.has-lib .aab-pages{display:block}}
+@media (max-width:900px){html body .aab.preview .aab-body.has-lib{grid-template-columns:1fr !important}}
+.aab.preview [data-undo],.aab.preview [data-redo]{opacity:0;pointer-events:none}
+.aab .aab-pages{transition:opacity .25s}
+.aab.preview .rp-w{cursor:default !important}
+.aab.preview .rp-w.aab-picked{box-shadow:none !important}
+.aab .rp .rp-w .rp-acts{transition:opacity .16s,transform .18s cubic-bezier(.2,.8,.2,1)}
+/* the toolbar */
+.aab-saved{gap:6px !important;transition:color .2s}
+.aab-saved.ok{color:#15803D !important}
+.aab-saved.ok svg{animation:aabTick .5s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes aabTick{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:none}}
+.aab-saveb{position:relative;min-width:76px;justify-content:center;transition:background .25s,border-color .25s,transform .15s !important}
+.aab-saveb:active{transform:scale(.96)}
+.aab-saveb .aab-sv-i{display:inline-grid;place-items:center;width:16px;height:16px}
+.aab-saveb.busy .aab-sv-i svg{display:none}
+.aab-saveb.busy .aab-sv-i::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:aabSpin .6s linear infinite}
+@keyframes aabSpin{to{transform:rotate(360deg)}}
+.aab-saveb.busy .aab-sv-t,.aab-saveb.done .aab-sv-t{font-size:0}
+.aab-saveb.busy .aab-sv-t::before{content:"Saving";font-size:12.5px}
+.aab-saveb.done{background:#16A34A !important;border-color:#16A34A !important}
+.aab-saveb.done .aab-sv-t::before{content:"Saved";font-size:12.5px}
+.aab-saveb.done .aab-sv-i svg{animation:aabTick .45s cubic-bezier(.2,.9,.3,1.4)}
+.aab-editb{animation:aabPop .3s cubic-bezier(.2,.9,.3,1.3)}
+.aab-zoom{left:auto !important;right:16px;bottom:16px !important;position:fixed !important;z-index:40}
+.aab-zoom .aab-zl{border:0;background:none;font:500 12px inherit;font-family:inherit;color:var(--ink2);min-width:66px;height:26px;border-radius:6px;cursor:pointer}
+.aab-zoom .aab-zl:hover{background:var(--ln2);color:var(--ink)}
+body:not(.aab-on) .aab-zoom{display:none !important}
+.aab-fab.out{animation:aabFabOut .2s ease-in forwards}
+@keyframes aabFabOut{to{opacity:0;transform:translateY(12px) scale(.92)}}
+/* save: a light sweeps across every page */
+.aab-sheet.aab-shine .rp-sheet{animation:aabRing 1s ease-out}
+.aab-sheet.aab-shine .rp-sheet::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,rgba(22,163,74,.10) 48%,rgba(255,255,255,.0) 62%);background-size:250% 100%;animation:aabSweep .9s cubic-bezier(.4,0,.2,1) both}
+@keyframes aabSweep{from{background-position:120% 0}to{background-position:-60% 0}}
+@keyframes aabRing{0%{box-shadow:0 0 0 0 rgba(22,163,74,.0)}30%{box-shadow:0 0 0 4px rgba(22,163,74,.22)}100%{box-shadow:0 0 0 12px rgba(22,163,74,0)}}
+
+/* the widget while editing: a quiet frame on hover, a clear one when selected */
+html body .aab .rp.editing .rp-grid.free > .rp-w:hover,html body .aab .rp.editing .rp-grid.free > .rp-w.aab-picked{z-index:8;overflow:visible !important}
+html body .aab .rp.editing .rp-w:hover{border-color:#C9CDD2 !important;box-shadow:0 0 0 1px #C9CDD2,0 12px 28px -22px rgba(16,24,40,.35) !important}
+html body .aab .rp.editing .rp-w.aab-picked{border-color:#171614 !important;box-shadow:0 0 0 1.5px #171614,0 16px 36px -24px rgba(16,24,40,.45) !important}
+html body .aab .rp.editing .rp-w.sec:hover,html body .aab .rp.editing .rp-w.sec.aab-picked{border-color:transparent !important;box-shadow:0 0 0 1px #C9CDD2 !important;border-radius:6px}
+html body .aab .rp.editing .rp-w.sec.aab-picked{box-shadow:0 0 0 1.5px #171614 !important}
+/* its buttons: a small dark pill riding on the top edge, never over the numbers */
+html body .aab .rp.editing .rp-w .rp-acts{width:auto !important;max-width:none !important;min-width:0 !important;overflow:visible !important;left:auto !important;top:-14px !important;right:14px !important;padding:2px !important;gap:0 !important;background:#171614 !important;border:0 !important;border-radius:999px !important;box-shadow:0 10px 24px -10px rgba(0,0,0,.45) !important;transform:translateY(4px) scale(.96)}
+html body .aab .rp.editing .rp-w:hover .rp-acts,html body .aab .rp.editing .rp-w.aab-picked .rp-acts,html body .aab .rp.editing .rp-w:focus-within .rp-acts{transform:none}
+html body .aab .rp.editing .rp-w .rp-acts .rp-ib{color:#E7E7E9 !important;height:24px !important;padding:0 10px !important;border-radius:999px !important;font:500 11.5px Geist,Inter,sans-serif !important}
+html body .aab .rp.editing .rp-w .rp-acts .rp-ib:hover{background:rgba(255,255,255,.14) !important;color:#fff !important}
+html body .aab .rp.editing .rp-w .rp-acts [data-del]{font-size:15px !important;padding:0 9px !important}
+html body .aab .rp.editing .rp-w .rp-acts [data-del]:hover{background:#DC2626 !important}
+html body .aab .rp.editing .rp-w .rp-acts [data-push],html body .aab .rp.editing .rp-w .rp-acts [data-wshare]{color:#FDBA74 !important}
+html body .aab .rp.editing .rp-w.nar .rp-acts [data-dupw]{display:none !important}
+html body .aab .rp.editing .rp-w .rp-drag{opacity:0;transition:opacity .15s}
+html body .aab .rp.editing .rp-w:hover .rp-drag,html body .aab .rp.editing .rp-w.aab-picked .rp-drag{opacity:.7}
+/* resize: grips on the right edge, the bottom edge and the corner of the widget you are on */
+html body .aab .rp.editing .rp-rz.e::after,html body .aab .rp.editing .rp-rz.s::after{background:#171614 !important;opacity:0;border-radius:3px}
+html body .aab .rp.editing .rp-rz.e::after{width:4px !important;left:4px;top:calc(50% - 16px);bottom:auto;height:32px}
+html body .aab .rp.editing .rp-rz.s::after{height:4px !important;top:4px;left:calc(50% - 16px);right:auto;width:32px}
+html body .aab .rp.editing .rp-w:hover .rp-rz::after,html body .aab .rp.editing .rp-w.aab-picked .rp-rz::after{opacity:.28}
+html body .aab .rp.editing .rp-rz:hover::after,html body .aab .rp-w.resizing .rp-rz::after{opacity:1 !important}
+html body .aab .rp.editing .rp-rz.se{opacity:0 !important;background:#fff !important;border:1.5px solid #171614 !important;color:#171614 !important;border-radius:50% !important;width:14px !important;height:14px !important;right:-7px !important;bottom:-7px !important;transition:opacity .15s,transform .15s !important}
+html body .aab .rp.editing .rp-rz.se svg{display:none}
+html body .aab .rp.editing .rp-w:hover .rp-rz.se,html body .aab .rp.editing .rp-w.aab-picked .rp-rz.se,html body .aab .rp-w.resizing .rp-rz.se{opacity:1 !important}
+html body .aab .rp.editing .rp-rz.se:hover{transform:scale(1.25)}
+html body .aab .rp-rzbadge{left:50% !important;right:auto !important;bottom:12px !important;transform:translateX(-50%);background:#171614 !important;border-radius:999px !important;padding:4px 10px !important;font:600 11px Geist,Inter,sans-serif !important;letter-spacing:.01em;box-shadow:0 8px 20px -8px rgba(0,0,0,.4);white-space:nowrap}
+html body .aab .rp-w.resizing{box-shadow:0 0 0 1.5px #171614,0 20px 44px -26px rgba(16,24,40,.45) !important}
+/* moving: the widget lifts, the spot it will land on is outlined, the grid shows its columns */
+html body .aab .rp-grid.free > .rp-w.moving{transform:scale(1.015) !important;box-shadow:0 0 0 1.5px #171614,0 28px 60px -28px rgba(16,24,40,.55) !important;opacity:.96}
+html body .aab .rp-ph:not(.rp-drop){border:1.5px dashed rgba(23,22,20,.35) !important;background:rgba(23,22,20,.035) !important;border-radius:8px !important}
+html body .aab .rp-grid.free.rp-guides{background-image:repeating-linear-gradient(90deg,rgba(23,22,20,.035) 0,rgba(23,22,20,.035) calc((100% - 176px) / 12),transparent calc((100% - 176px) / 12),transparent calc((100% - 176px) / 12 + 16px)) !important;background-size:calc(100% + 16px) 100% !important}
+/* a widget dragged in from the panel: its real size, where it will land */
+html body .aab .rp-ph.rp-drop{z-index:9;border:2px dashed #E87722 !important;background:rgba(232,119,34,.07) !important;border-radius:8px !important;display:grid;place-items:center;transition:left .16s cubic-bezier(.2,.8,.2,1),top .16s cubic-bezier(.2,.8,.2,1) !important;animation:aabDropIn .18s ease-out}
+html body .aab .rp-ph.rp-drop span{background:#E87722;color:#fff;font:600 11.5px Geist,Inter,sans-serif;padding:4px 11px;border-radius:999px;box-shadow:0 6px 16px -8px rgba(232,119,34,.8)}
+@keyframes aabDropIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+body.rp-dropping .aab .rp-grid.free > .rp-w:not(.moving){transition:left .26s cubic-bezier(.2,.9,.25,1.05),top .26s cubic-bezier(.2,.9,.25,1.05) !important}
+body.aab-dragging .aab-sheet{outline:0 !important}
+/* a new widget arrives; a removed one leaves */
+html body .aab .rp-grid.free > .rp-w.rp-new{animation:aabNew .5s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes aabNew{from{opacity:0;transform:scale(.94) translateY(6px)}to{opacity:1;transform:none}}
+html body .aab .rp-grid.free > .rp-w.rp-bye{animation:aabBye .26s ease-in forwards !important}
+@keyframes aabBye{to{opacity:0;transform:scale(.95)}}
+html body .aab .rp-w.aab-bump{animation:aabBump .3s}
+@keyframes aabBump{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+/* pages rail: the page you are on is marked as you scroll */
+.aab-pg{position:relative}
+.aab-pg.on::before{content:"";position:absolute;left:-8px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:#171614}
+.aab-pgn small{color:var(--ink3);font-size:11px;margin-left:6px}
+/* the panel */
+html body .aab .aab-lib{transition:opacity .2s}
+.aab-li:focus-visible,.aab-fmt button:focus-visible,.aab-lk button:focus-visible{outline:2px solid #171614;outline-offset:1px}
+.aab-kbd{display:flex;flex-wrap:wrap;gap:4px 10px;margin:14px 2px 0;font-size:11px;color:var(--ink3)}
+.aab-kbd b{font:600 10.5px Geist,Inter,sans-serif;color:var(--ink2);background:var(--bg);border:1px solid var(--ln);border-bottom-width:2px;border-radius:5px;padding:0 5px;margin-right:3px}
+.aab-dropline{display:none !important}
+/* the tool bar stays in reach while you scroll the report */
+html body .aab:not(.x) .aab-bar{position:sticky;top:var(--aab-stick,66px);z-index:30;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(8px)}
+html body .aab .aab-lib{top:calc(var(--aab-stick,66px) + 50px) !important;max-height:calc(100vh - var(--aab-stick,66px) - 56px) !important}
+html body .aab .aab-pages{top:calc(var(--aab-stick,66px) + 50px) !important}
+body.rp-moving .aab-plus,body.rp-resizing .aab-plus,body.aab-dragging .aab-plus{opacity:0 !important;pointer-events:none}
+body.aab-dragging .aab-dropline.on{display:block !important}
+@media (prefers-reduced-motion: reduce){.aab-sheet.aab-shine .rp-sheet,.aab-sheet.aab-shine .rp-sheet::after,html body .aab .rp-grid.free > .rp-w.rp-new,.aab-saveb.done .aab-sv-i svg{animation:none !important}}
 `;
   document.head.appendChild(st);
 }
