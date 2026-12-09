@@ -114,7 +114,7 @@ const chLabel = (ch, sz) => { const k = chLogo(ch); return k && BRAND[k] ? '<spa
 const platLabel = (p, sz) => BRAND[p] ? '<span class="rp-nm">' + logo(p, sz || 14) + esc(p) + '</span>' : dotName(p, pcol(p));
 
 /* Periods. Every widget on a board shares one. */
-const PERIODS = [['7', 'Last 7 days', '7 days'], ['30', 'Last 30 days', '30 days'], ['90', 'Last 90 days', '90 days'], ['thisMonth', 'This month', 'This month'],
+const PERIODS = [['today', 'Today', 'Today'], ['7', 'Last 7 days', '7 days'], ['30', 'Last 30 days', '30 days'], ['90', 'Last 90 days', '90 days'], ['thisMonth', 'This month', 'This month'],
   ['lastMonth', 'Last month', 'Last month'], ['lastQuarter', 'Last quarter', 'Last quarter'], ['ytd', 'Year to date', 'Year to date'], ['365', 'Last 12 months', '12 months']];
 /* What a client report offered before periods could be chosen: kept for reports set up then. */
 const CLIENT_PERIODS_DEFAULT = ['30', '90', 'lastMonth', '365'];
@@ -123,7 +123,9 @@ function rangeOf(p){
   const end0 = addDays(today(), -1);
   let since, end;
   const t = new Date();
-  if (p === 'lastMonth'){
+  if (p === 'today'){
+    since = end = today();
+  } else if (p === 'lastMonth'){
     since = isoDay(new Date(Date.UTC(t.getFullYear(), t.getMonth() - 1, 1, 12)));
     end = isoDay(new Date(Date.UTC(t.getFullYear(), t.getMonth(), 0, 12)));
   } else if (p === 'thisMonth'){
@@ -1107,6 +1109,8 @@ body.rp-moving .rp-grid.free > .rp-w:not(.moving){transition:left .32s cubic-bez
 .rp-kwpub{padding:0 !important;overflow:hidden;}
 /* The keyword report reads like the widgets around it: no scrollbar of its own (wheel, trackpad and touch
    still scroll it), and a soft fade at the bottom while there is more below. */
+/* the purple period pill under a widget's title is left out (the period is in the widget's toolbar and Selected panel) */
+.rp-perb,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-perb{display:none !important;}
 html body .rp-kwpub{scrollbar-width:none !important;-ms-overflow-style:none;}
 /* Break apart: a part shows only its box, filling the widget; the box drops its own border (the widget is the box now) */
 .rp-ib.rp-split-off,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-ib.rp-split-off{display:none !important;}
@@ -1586,12 +1590,16 @@ function formsModel(ctx, F, opt){
   const hidden = hid.size ? all0.filter(r => hid.has(fxKeyOf(r))) : [];
   const all = hid.size && !opt.hidden ? all0.filter(r => !hid.has(fxKeyOf(r))) : all0;
   all.forEach(r => { if (r._t == null){ r._t = fsIsTest(r, ctx.domain); r._j = fsIsJob(r); } });
-  const rows = all.filter(r => (opt.tests || !r._t) && (opt.jobs || !r._j));
+  /* A test send is kept, as a hidden submission: it sits in the table's "hidden · show" list, out of every number,
+     until someone shows it again (then it is kept in formsShown and counts like any other). */
+  const shown = new Set(ctx.formsShown ? ctx.formsShown() : []);
+  const isTest = r => !!r._t && !shown.has(fxKeyOf(r));
+  const rows = all.filter(r => (opt.tests || !isTest(r)) && (opt.jobs || !r._j));
   const cur = rows.filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), prev = rows.filter(r => fsDay(r) >= R.prevSince && fsDay(r) <= R.prevEnd);
   const count = (list, key) => { const m = {}; list.forEach(r => { const k = r[key] || '—'; m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(k => ({k, n: m[k]})).sort((a, b) => b.n - a.n); };
   const forms = count(rows, 'form').map(x => x.k);
   const live = rows.filter(r => r.origin === 'live').map(fsDay).sort();
-  return {hiddenRows: hidden.filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), tests: all.filter(r => r._t && fsDay(r) >= R.since && fsDay(r) <= R.end).length, jobs: cur.filter(r => r._j).length, rows, cur, prev, count, forms, details: !!(F && F.details), first: (F && F.first) || '', liveSince: live[0] || '', hasPrev: !!(F && F.first && F.first <= R.prevSince)};   /* a change only when tracking covered the whole period before (else +300% vs a half-tracked year) */
+  return {hiddenRows: hidden.concat(opt.tests ? [] : all.filter(r => isTest(r) && !hid.has(fxKeyOf(r)))).filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), tests: all.filter(r => isTest(r) && fsDay(r) >= R.since && fsDay(r) <= R.end).length, jobs: cur.filter(r => r._j).length, rows, cur, prev, count, forms, details: !!(F && F.details), first: (F && F.first) || '', liveSince: live[0] || '', hasPrev: !!(F && F.first && F.first <= R.prevSince)};   /* a change only when tracking covered the whole period before (else +300% vs a half-tracked year) */
 }
 /* One submission, every field. */
 function fsOpen(ctx, r, M){
@@ -6493,7 +6501,9 @@ function ctxFor(c){
   ctx.people = peopleStore(c);
   /* Form submissions the team took out of every report and link for this client (spam, tests…). */
   ctx.formsHidden = () => Array.isArray(c.formsHidden) ? c.formsHidden : [];
-  ctx.hideForm = (r, on) => { const k = fxKeyOf(r), L = ctx.formsHidden().filter(x => x !== k); if (on) L.push(k); c.formsHidden = L.slice(-5000); saveState(); republishFor(c); };
+  ctx.formsShown = () => Array.isArray(c.formsShown) ? c.formsShown : [];
+  /* Hide puts a submission in formsHidden; Show takes it out, and for a test send (hidden by itself) adds it to formsShown. */
+  ctx.hideForm = (r, on) => { const k = fxKeyOf(r), L = ctx.formsHidden().filter(x => x !== k), S = ctx.formsShown().filter(x => x !== k); if (on) L.push(k); else if (r && r._t) S.push(k); c.formsHidden = L.slice(-5000); c.formsShown = S.slice(-5000); saveState(); republishFor(c); };
   const noTracker = () => Promise.reject(new Error('Connect the AI Visibility Tracker first (AI Visibility tab, ⚙).'));
   const noSite = () => Promise.reject(new Error('Add this client’s website on the Dashboard tab first.'));
   /* A widget with its own period (cfg.period) asks through a copy of ctx carrying its dates (this.R). */
@@ -6978,6 +6988,7 @@ async function buildDoc(c, over){
     layout: JSON.stringify(items.map(i => Object.assign(layoutOf(i), {cfg: i.cfg || {}}))), updatedAt: Date.now(),
     feedUrl: s.url || '', cms: String(c.cms || '').slice(0, 60)};
   if (Array.isArray(c.formsHidden) && c.formsHidden.length) doc.formsHidden = JSON.stringify(c.formsHidden.slice(-5000));
+  if (Array.isArray(c.formsShown) && c.formsShown.length) doc.formsShown = JSON.stringify(c.formsShown.slice(-5000));
   /* Branding travels with the report; keyword and map grids are stored on their own so they show even when the data copy is too big to keep. */
   const lg = logosFor(c, R.client), br = R.client.brand || {};
   doc.brand = JSON.stringify({agency: br.agency !== false, accent: br.accent || '', banner: !!br.banner, logoH: Number(br.logoH) || 44});
@@ -6998,7 +7009,8 @@ async function buildDoc(c, over){
   if (need.has('gsch')){ const g = await get('gsch'); if (g && !g.error) snap.gsch = Object.assign({}, g, {pages: (g.pages || []).slice(0, 250)}); }
   /* A shared copy never carries who sent a form: counts, forms, pages and channels only. */
   if (need.has('forms')){ const g = await get('forms'); if (g && !g.error) snap.forms = {first: g.first, details: false,
-    rows: (g.rows || []).map(r => ({t: r.t, form: r.form, page: r.page, channel: r.channel, sm: r.sm, campaign: r.campaign, land: r.land, origin: r.origin}))}; }
+    /* CMS edits are left out and test sends marked here, while the fields that tell them apart are still on hand */
+    rows: (g.rows || []).filter(r => r && !fsIsCms(r)).map(r => ({t: r.t, form: r.form, page: r.page, channel: r.channel, sm: r.sm, campaign: r.campaign, land: r.land, origin: r.origin, test: !!fsIsTest(r, ctx.domain)}))}; }
   if (need.has('easyleads')){ const g = await get('easyleads'); if (g && !g.error) snap.easyleads = {first: g.first, details: false, connected: g.connected,
     rows: (g.rows || []).map(r => ({t: r.t, form: r.form, page: r.page, channel: r.channel, sm: r.sm, campaign: r.campaign, land: r.land, origin: r.origin, facets: r.facets || fxFacetsOf(r)}))}; }
   /* When the client report lets the client click into form submissions, its stored copy keeps who sent each form too; otherwise the safe copy (plus, for the Form inbox, the non-personal answers: province, city, service…). */

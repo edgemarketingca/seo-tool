@@ -34,6 +34,8 @@ html,body{background:#fafafa !important;scrollbar-width:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
 #report{max-width:none !important;padding:0 !important}
 #claudeActs{display:none !important}
+/* A shared link (and an AgencyAnalytics embed) is just the widgets: no report header, page sheets, page headers or footers */
+.rp-head,.rp-aahead,.rp-sheet,.rp-sheet-h,.rp-sheet-f,.rp-perb{display:none !important}
 /* Clients (and AgencyAnalytics embeds) see the numbers, not the team's explanatory notes under widgets */
 .aiv-foot,.rp-ft-bar,.rp-fx-hidt,.rp-ft-hide,.rp-ft-act,.rp-ft-cm{display:none !important}
 </style>
@@ -85,7 +87,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="ai-visibility.js?v=20261203c"></script>
 <script src="ai-report2.js?v=15"></script>
-<script src="reports.js?v=20261209b"></script>
+<script src="reports.js?v=20261209c"></script>
 <script src="aa-mirror.js?v=6"></script>
 <script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>
@@ -170,7 +172,8 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
     /* Stored copy for the period the report was published with; live numbers (read-only token) for everything else. */
     const ctxFor = () => {
       const hiddenForms = (() => { try{ const a = JSON.parse(view.formsHidden || '[]'); return Array.isArray(a) ? a.map(String).slice(0, 5000) : []; }catch(e){ return []; } })();
-      const ctx = {formsHidden: () => hiddenForms, domain: view.domain, clientName: view.clientName || '', cms: String(view.cms || ''), kwShare: /^kwreport-[\w-]+$/.test(String(view.kwShare || '')) ? String(view.kwShare) : ''};
+      const shownForms = (() => { try{ const a = JSON.parse(view.formsShown || '[]'); return Array.isArray(a) ? a.map(String).slice(0, 5000) : []; }catch(e){ return []; } })();
+      const ctx = {formsHidden: () => hiddenForms, formsShown: () => shownForms, domain: view.domain, clientName: view.clientName || '', cms: String(view.cms || ''), kwShare: /^kwreport-[\w-]+$/.test(String(view.kwShare || '')) ? String(view.kwShare) : ''};
       const fromSnap = n => snap && snap[n] && snap.period === period ? snap[n] : null;
       const canLive = !!(view.feedUrl && view.token);
       /* A widget with its own period (cfg.period) asks through a copy of ctx carrying its dates (this.R). */
@@ -249,7 +252,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
     };
     const draw = () => {
       ER.renderBoard(root, {mode: 'public', title: view.title, items, period, ctx: ctxFor(), editable: false, drill: view.drill === true,
-        periods, lockNote: true, showDates: view.showDates !== false, bare: !!view.single, brand, clientLogo: okImg(view.clientLogo), agencyLogo: okImg(view.agencyLogo), clientName: view.clientName || '',
+        periods, lockNote: true, showDates: view.showDates !== false, bare: true, paged: false, brand,   /* a shared link shows just the widgets: no title, logos, period, PDF or page sheets */ clientLogo: okImg(view.clientLogo), agencyLogo: okImg(view.agencyLogo), clientName: view.clientName || '',
         emptyHtml: '<h3>This report is being prepared</h3>Check back soon.',
         onPeriod: p => { if (periods.indexOf(p) < 0) return; period = p; draw(); }});
     };
