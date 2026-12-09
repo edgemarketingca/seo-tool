@@ -1108,6 +1108,14 @@ body.rp-moving .rp-grid.free > .rp-w:not(.moving){transition:left .32s cubic-bez
 /* The keyword report reads like the widgets around it: no scrollbar of its own (wheel, trackpad and touch
    still scroll it), and a soft fade at the bottom while there is more below. */
 html body .rp-kwpub{scrollbar-width:none !important;-ms-overflow-style:none;}
+/* Break apart: a part shows only its box, filling the widget; the box drops its own border (the widget is the box now) */
+.rp-ib.rp-split-off,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-ib.rp-split-off{display:none !important;}
+[data-body] .rp-part-x,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) [data-body] .rp-part-x{display:none !important;}
+[data-body].rp-part-tile,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) [data-body].rp-part-tile{display:flex !important;flex-direction:column !important;}
+html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-part-tile .rp-part-path,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-part-tile .rp-part-row{display:flex !important;flex-direction:column !important;flex:1 1 auto !important;min-height:0;gap:0 !important;padding:0 !important;margin:0 !important;border:0 !important;box-shadow:none !important;background:transparent !important;grid-template-columns:none !important;}
+html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-part-tile .rp-part-on{flex:1 1 auto !important;width:auto !important;max-width:none !important;min-width:0 !important;margin:0 !important;border:0 !important;box-shadow:none !important;background:transparent !important;padding:0 !important;border-radius:0 !important;}
+html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-part-tile .rp-part-on .rp-kpi-l{display:none !important;}
+html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-part-tile .rp-part-on .rp-kpi-h{justify-content:flex-end !important;}
 html body .rp-kwpub::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important;}
 .rp-kwpub.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent);}
 .rp-aivr .rp-aivr-in,.rp-aivr .ar{height:100%;max-width:none;padding:0;margin:0;display:block;}
@@ -4728,6 +4736,70 @@ const teamDefaultItems = () => { let n = 0; return TEAM_DEFAULT.map(d => {
   return o;
 }); };
 const SIZE_COLS = {s: 3, m: 4, l: 6, xl: 12};
+/* ---------- Break apart: a widget's boxes as widgets of their own ----------
+   Many widgets are a row of boxes (number tiles, keyword cards, map grids) plus the rest (a table, a list, a chart).
+   "Break apart" turns each box, and the rest, into a widget of its own: the same type with the same settings,
+   filters and period, plus cfg.part, which says which box it shows ("t0", "t1" … for the boxes, "r" for the rest).
+   The widget still draws everything (so it keeps all it does today) and the boxes it doesn't show are hidden. */
+const PART_CLS = ['rp-part-x', 'rp-part-row', 'rp-part-path', 'rp-part-on'];
+const partCls = e => String(e.getAttribute('class') || '').split(/\s+/).filter(c => c && !PART_CLS.includes(c)).sort().join(' ');
+const boxed = e => { if (/^(BUTTON|A|INPUT|LABEL|SPAN|I|B|EM|STRONG|SMALL|IMG|SELECT|TEXTAREA|TD|TH|TR|LI)$/.test(e.tagName)) return false; const c = getComputedStyle(e); if (/^inline($|-flex)/.test(c.display)) return false; return parseFloat(c.borderTopWidth) > 0 && parseFloat(c.borderLeftWidth) > 0 && parseFloat(c.borderRightWidth) > 0 && c.borderTopStyle !== 'none'; };
+/* the first element (nearest the top) whose children are 2+ bordered boxes of the same kind */
+function tileRow(body){
+  const q = [[body, 0]];
+  while (q.length){
+    const [e, d] = q.shift();
+    if (/^(TABLE|THEAD|TBODY|TR|SVG|CANVAS|SELECT|UL|OL)$/i.test(e.tagName)) continue;
+    const kids = Array.from(e.children).filter(k => !/^(SCRIPT|STYLE|TEMPLATE)$/.test(k.tagName));
+    if (e !== body && kids.length >= 2 && kids.every(k => k.tagName === kids[0].tagName && partCls(k) === partCls(kids[0]) && boxed(k))) return e;
+    if (d < 6) kids.forEach(k => q.push([k, d + 1]));
+  }
+  return null;
+}
+/* anything shown outside the row of boxes? */
+function partRest(body, row){
+  let e = row;
+  while (e && e !== body){ const p = e.parentElement; if (Array.from(p.children).some(x => x !== e && !/^(SCRIPT|STYLE|TEMPLATE)$/.test(x.tagName) && (x.offsetHeight > 8 || (x.textContent || '').trim()))) return true; e = p; }
+  return false;
+}
+function applyPart(body, part){
+  body.querySelectorAll('.' + PART_CLS.join(',.')).forEach(e => e.classList.remove(...PART_CLS));
+  body.classList.remove('rp-part-tile', 'rp-part-rest');
+  if (!part) return;
+  const row = tileRow(body); if (!row) return;
+  if (part === 'r'){ row.classList.add('rp-part-x'); body.classList.add('rp-part-rest'); return; }
+  const i = +String(part).slice(1), tiles = Array.from(row.children); if (!tiles[i]) return;
+  tiles.forEach((t, k) => t.classList.add(k === i ? 'rp-part-on' : 'rp-part-x'));
+  row.classList.add('rp-part-row');
+  let e = row;
+  while (e && e !== body){ const p = e.parentElement; Array.from(p.children).forEach(x => { if (x !== e) x.classList.add('rp-part-x'); }); if (p !== body) p.classList.add('rp-part-path'); e = p; }
+  body.classList.add('rp-part-tile');
+}
+/* the label of a box: its KPI label, else its first line of text */
+const partLabel = t => { const l = t.querySelector('.rp-kpi-l, .rp-kwa-k, h4, h5, b, strong'); const tx = ((l && l.textContent) || t.innerText || t.textContent || '').trim().split('\n')[0].trim(); return tx.slice(0, 48); };
+/* the widgets that replace one widget broken apart: the boxes in rows across its width, the rest below them */
+function splitItems(it, spec){
+  const cols = Math.max(2, Number(it.cols) || SIZE_COLS[it.size] || 12), x0 = it.x || 0, y0 = it.y || 0;
+  const tiles = spec.filter(p => p.part !== 'r'), rest = spec.find(p => p.part === 'r');
+  const perRow = Math.max(1, Math.min(tiles.length, Math.floor(cols / 2)));
+  const sizeOf = c => c >= 12 ? 'xl' : c >= 6 ? 'l' : c >= 4 ? 'm' : 's';
+  const mk = (p, x, y, c, h) => {
+    const n = JSON.parse(JSON.stringify(it));
+    Object.keys(n).forEach(k => { if (/^(af|hm|rf|from)$/.test(k) || k.startsWith('__')) delete n[k]; });
+    n.id = newItem(it.type).id; n.cfg = Object.assign({}, n.cfg || {}, {part: p.part}); if (p.title) n.cfg.title = p.title;
+    Object.assign(n, {x, y, cols: c, h: Math.max(80, Math.round(h / SNAP) * SNAP), size: sizeOf(c), f2: 1, __new: 1});
+    return n;
+  };
+  const out = []; let y = y0;
+  for (let r = 0; r * perRow < tiles.length; r++){
+    const row = tiles.slice(r * perRow, r * perRow + perRow), base = Math.floor(cols / row.length), extra = cols - base * row.length;
+    let x = x0; const rh = Math.max(...row.map(p => p.h));
+    row.forEach((p, k) => { const c = base + (k < extra ? 1 : 0); out.push(mk(p, x, y, c, rh)); x += c; });
+    y += rh + GAP;
+  }
+  if (rest) out.push(mk(rest, x0, y, cols, rest.h));
+  return out;
+}
 const SIZES = [['s', 'Quarter'], ['m', 'Third'], ['l', 'Half'], ['xl', 'Full width']];
 const colsOf = it => Math.max(2, Math.min(12, Number(it.cols) || SIZE_COLS[it.size] || 6));
 const newItem = (type, size, cfg) => ({id: uid(), type, size: size || (W[type] && W[type].size) || 'l', cfg: cfg || {}});
@@ -4762,7 +4834,7 @@ const hasPos = it => it.x != null && it.y != null && isFinite(Number(it.x)) && i
 function normPos(it){
   it.cols = Math.max(1, Math.min(12, Math.round(Number(it.cols) || SIZE_COLS[it.size] || 6)));
   it.h = Math.max(60, Math.min(4000, Math.round(Number(it.h) || defH(it))));
-  if (FX_MIN[it.type]){ it.h = Math.max(it.h, FX_MIN[it.type][0]); it.cols = Math.max(it.cols, FX_MIN[it.type][1]); }
+  if (FX_MIN[it.type] && !(it.cfg && it.cfg.part)){ it.h = Math.max(it.h, FX_MIN[it.type][0]); it.cols = Math.max(it.cols, FX_MIN[it.type][1]); }
   /* Repair, once per widget (f2): until Dec 8 2026 the auto-fit could run while a report was hidden (another tab
      in front of it), measure every widget as 0px and save it at the 120px floor (and later fits kept it there, its chart
      drawn to fit 120px). Such a widget goes back to its normal height and is fitted once more (rf) to what it
@@ -5126,11 +5198,37 @@ function renderBoard(root, o){
             '<button type="button" class="rp-ib rp-edit-only" data-up title="Move earlier">↑</button><button type="button" class="rp-ib rp-edit-only" data-down title="Move later">↓</button>') +
         '<button type="button" class="rp-ib rp-edit-only" data-cfg title="Rename' + (def.form ? ' or edit content' : '') + '">Edit</button>' +
         (o.onDuplicate ? '<button type="button" class="rp-ib rp-edit-only" data-dupw title="Duplicate (Ctrl+D)">Duplicate</button>' : '') +
+        (o.onSplit && !(it.cfg && it.cfg.part) ? '<button type="button" class="rp-ib rp-edit-only rp-split-off" data-split title="Turn each box in this widget into a widget of its own, to resize, move or remove one by one (Ctrl+Z puts it back)">Break apart</button>' : '') +
         '<button type="button" class="rp-ib rp-edit-only" data-del title="Remove from this report">×</button>' : '') +
       '</div></div><div data-body>' + skelHtml(it.type) + '</div>' +
       (o.editable ? '<div class="rp-rz e" data-rz="e" title="Drag to change the width"></div><div class="rp-rz s" data-rz="s" title="Drag to change the height (double-click: fit)"></div>' +
         '<div class="rp-rz se" data-rz="se" title="Drag to resize (double-click: fit height)">' + glyph('resize', 12) + '</div>' : '');
     const body = el.querySelector('[data-body]');
+    /* a part of a widget broken apart shows only its box; a whole widget offers Break apart once it shows 2+ boxes */
+    {
+      const part = it.cfg && it.cfg.part, splitB = el.querySelector('[data-split]');
+      if (part || splitB){
+        let qd = false;
+        const look = () => { qd = false; if (!body.isConnected) return;
+          if (part) applyPart(body, part);
+          if (splitB){ const row = tileRow(body); splitB.classList.toggle('rp-split-off', !(row && (row.children.length >= 2 || partRest(body, row)))); }
+        };
+        const mo = new MutationObserver(() => { if (!qd){ qd = true; requestAnimationFrame(look); } });
+        mo.observe(body, {childList: true, subtree: true});
+        requestAnimationFrame(look);
+      }
+      if (splitB) splitB.addEventListener('click', e => {
+        e.stopPropagation();
+        const row = tileRow(body); if (!row) return;
+        const headH = Math.max(0, el.offsetHeight - body.offsetHeight);
+        const tiles = Array.from(row.children);
+        const th = Math.max(...tiles.map(t => t.offsetHeight)) || 160;
+        const spec = tiles.map((t, i) => ({part: 't' + i, title: partLabel(t), h: Math.max(140, Math.min(240, th + headH + 8))}));
+        if (partRest(body, row)) spec.push({part: 'r', title: (it.cfg && it.cfg.title) || (def && def.t) || '', h: Math.max(200, (it.h || 400) - spec[0].h - GAP)});
+        if (spec.length < 2) return;
+        o.onSplit(it, spec);
+      });
+    }
     const pb0 = prev && prev.querySelector('[data-body]');
     if (pb0 && pb0.children.length && !pb0.querySelector(':scope > .rp-load, :scope > .rp-err, :scope > .rp-form') && !pb0.classList.contains('rp-stale')){
       body.innerHTML = pb0.innerHTML; body.className = pb0.className; body.classList.add('rp-stale');
@@ -7069,7 +7167,7 @@ async function regenerate(v, c){
 window.EdgeReportsApp = {
   /* leaving Reporting: no report tab stays active (and keeps drawing) under another pillar */
   leave: () => { if (activeTab) show(null); },
-  W, G, metaOf, logo, glyph, FT_COLS, FT_MODES, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
+  W, G, metaOf, logo, glyph, FT_COLS, FT_MODES, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, splitItems, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
   persistClient: c => { persist(c, 'client'); autoPublish(c); },
   persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
   share: (v, c) => share(v, c), regenerate: (v, c) => regenerate(v, c), openTemplates: c => openTemplates(c), brandPanel: (host, o) => brandPanel(host, o), datePanel: (host, c, R) => datePanel(host, c, R),

@@ -257,6 +257,7 @@ function board(per){
   ED.B = A.renderBoard(host, Object.assign({mode: ED.mode, aa: true, bare: true, title: D().title, items: D().items, period: per, ctx: ED.ctx,
     editable: true, startEditing: !ED.preview, periods: periodsOf(), showDates: false, brand: D().brand, clientName: c.name, prevEls: ED.prevEls,
     onDuplicate: it => duplicate(it),
+    onSplit: (it, spec) => breakApart(it, spec),
     pushed: team ? new Set(R.client.items.map(x => x.from).filter(Boolean)) : undefined,
     onPush: team && A.pushToClient ? it => A.pushToClient(c, it) : undefined,
     onShareWidget: team && A.shareWidget ? it => A.shareWidget(c, it, per) : undefined,
@@ -514,6 +515,19 @@ function apply(opt){
 }
 /* Swap the report's widgets without breaking the board's hold on the list. */
 function setItems(list){ const a = D().items; a.splice(0, a.length, ...list); }
+/* Break apart: the widget's boxes (and the rest) become widgets of their own, where it was; Ctrl+Z puts it back */
+function breakApart(it, spec){
+  const A = RA(); if (!A || !A.splitItems) return;
+  remember();
+  const items = D().items, at = items.findIndex(x => x.id === it.id); if (at < 0){ ED.undo.pop(); return; }
+  const parts = A.splitItems(items[at], spec);
+  /* what was below the widget moves down by whatever the parts take beyond its height */
+  const bottom = Math.max(...parts.map(p => p.y + p.h)), grow = bottom - ((it.y || 0) + (it.h || 0));
+  if (grow > 0) items.forEach(x => { if (x !== items[at] && (x.y || 0) >= (it.y || 0) + (it.h || 0)) x.y = (x.y || 0) + grow; });
+  items.splice(at, 1, ...parts);
+  saved(); apply({pin: parts[0]});
+  FX().toast('Broken into ' + parts.length + ' widgets', 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
 function duplicate(it){
   const A = RA(); remember();
   const cp = JSON.parse(JSON.stringify(it)); cp.id = A.newItem(it.type).id; cp.y = (it.y || 0) + (it.h || 0) + 1; cp.__new = 1; delete cp.from;
