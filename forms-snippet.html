@@ -138,9 +138,18 @@
     }
   }
 
+  /* Someone logged in to the site (Concrete's toolbar or edit mode, WordPress's admin bar) is editing, not sending a form:
+     block edit dialogs (Title, Sub-Title, link type …), publish / schedule dialogs and logins are never submissions. */
+  function editing() {
+    var h = document.documentElement, b = document.body || h;
+    return !!(window.CCM_EDIT_MODE || document.getElementById('ccm-toolbar') || /\bccm-(toolbar-visible|edit-mode|panel-open)\b/.test(h.className + ' ' + b.className) || document.getElementById('wpadminbar'));
+  }
   function skip(form) {
     if (!form || form.tagName !== 'FORM') return true;
+    if (editing()) return true;
+    if (form.closest('.ccm-ui, .ui-dialog, .ccm-panel, [id^=ccm-], .ccm-edit-mode, #ccm-toolbar') && !form.closest('.ccm-block-express-form')) return true;
     var a = (form.getAttribute('action') || '') + ' ' + form.className + ' ' + form.id;
+    if (/\/ccm\/|\/dashboard\b|\/login\b|\/tools\/|\/index\.php\/ccm|ccm_token_|edit_block|\/system\//i.test(form.getAttribute('action') || '')) return true;
     /* Concrete's own editing panels and dialogs (a signed-in editor changing the page) are never visitor submissions. */
     if (form.closest('.ccm-ui, .ui-dialog, #ccm-toolbar, .ccm-panel, [id^="ccm-panel"], .ccm-dashboard-page-container') || /\bccm-edit-mode\b/.test(document.documentElement.className + ' ' + document.body.className)) return true;
     return /search|login|wp-comments-post|commentform|woocommerce|cart|checkout|lost-?password|register|subscribe-?search/i.test(a) || !!form.querySelector('[type=password]');

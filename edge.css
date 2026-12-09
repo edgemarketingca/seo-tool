@@ -2032,6 +2032,7 @@ body.aab-on #seoStage .mod-intro{display:none !important;}
 .aab-menu-h{font-size:11px;font-weight:600;color:#8A949C;text-transform:uppercase;letter-spacing:.06em;padding:8px 10px 4px;}
 .aab-menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:0;background:none;text-align:left;font:inherit;font-size:13px;color:#222A30;padding:8px 10px;border-radius:5px;cursor:pointer;}
 .aab-menu button:hover,.aab-menu button.on{background:#F2F3F5;} .aab-menu button.bad{color:#C0392B;}
+.aab-menu hr{border:0;border-top:1px solid #ECEDEF;margin:4px 6px;}
 .aab-menu small{color:#8A949C;font-size:11.5px;}
 @keyframes aabIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 

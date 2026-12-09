@@ -34,6 +34,8 @@ html,body{background:#fafafa !important;scrollbar-width:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
 #report{max-width:none !important;padding:0 !important}
 #claudeActs{display:none !important}
+/* Clients (and AgencyAnalytics embeds) see the numbers, not the team's explanatory notes under widgets */
+.aiv-foot,.rp-ft-bar,.rp-fx-hidt,.rp-ft-hide,.rp-ft-act,.rp-ft-cm{display:none !important}
 </style>
 <style>/* Pathways embed: one clean card that fills the whole embed */
 html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
@@ -83,7 +85,7 @@ html:has(.rp-pw),html:has(.rp-pw) body{height:100%;overflow:hidden}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="ai-visibility.js?v=20261203c"></script>
 <script src="ai-report2.js?v=15"></script>
-<script src="reports.js?v=20261209a"></script>
+<script src="reports.js?v=20261209b"></script>
 <script src="aa-mirror.js?v=6"></script>
 <script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>

@@ -22853,7 +22853,7 @@ function seoOpenSnapshot(loc, k, c, liveUrl){
      the client's own result is marked. */
   const s = loc && loc.snap;
   const D = (() => { try{ const p = window.parent; if (p && p !== window && p.location.origin === location.origin && p.document.body) return p.document; }catch(e){} return document; })();
-  if (D !== document && !D.querySelector('link[href*="edge.css"]')){ const ln = D.createElement('link'); ln.rel = 'stylesheet'; ln.href = new URL('edge.css?v=15', location.href).href; D.head.appendChild(ln); }
+  if (D !== document && !D.querySelector('link[href*="edge.css"]')){ const ln = D.createElement('link'); ln.rel = 'stylesheet'; ln.href = new URL('edge.css?v=16', location.href).href; D.head.appendChild(ln); }
   const old = D.getElementById('seoSnap'); if (old) old.remove();
   const live = seoFreshUule(liveUrl || (loc && loc.sourceUrl ? seoRankPageUrl(loc) || loc.sourceUrl : '') || '');
   if (!s){ if (live) window.open(live, '_blank', 'noopener'); return; }
@@ -30186,7 +30186,7 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 <script src="ai-visibility.js?v=20261204a"></script>
 <script src="ai-report2.js?v=15"></script>
 <script src="gsc-widgets.js"></script>
-<script src="reports.js?v=20261209a"></script>
+<script src="reports.js?v=20261209b"></script>
 <script src="connections.js?v=20261204a"></script>
 <script src="edge-ui.js"></script>
 <script src="maintenance.js?v=20261203c"></script>
@@ -30202,7 +30202,7 @@ if (typeof REPORT_ID !== 'undefined' && REPORT_ID){
 <script src="edge-viz.js?v=3"></script>
 <script src="edge-serp-viz.js?v=4"></script>
 <script src="edge-wild.js?v=3"></script>
-<script src="edge-aa.js?v=17"></script>
+<script src="edge-aa.js?v=18"></script>
 <script src="aa-mirror.js?v=6"></script>
 <script src="widget-filters.js?v=2"></script>
 <script src="lighthouse.js?v=1"></script>
@@ -30232,7 +30232,7 @@ html.kwr-embedded body::-webkit-scrollbar-thumb:hover{background:#9aa7b3;backgro
 })();
 </script>
 <!-- edge.css: the one stylesheet for the team tool (components, then the EDGE design system at the end). -->
-<link rel="stylesheet" href="edge.css?v=15"/>
+<link rel="stylesheet" href="edge.css?v=16"/>
 <script src="calm.js?v=4"></script>
 <script src="quiet.js?v=3"></script>
 <script src="edge-premium.js?v=3"></script>

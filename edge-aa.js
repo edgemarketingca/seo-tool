@@ -240,7 +240,32 @@ const monthLabel = R => { try{ const d = new Date(String(R.end).slice(0, 10) + '
 function persistDoc(A){ if (TEAM()) A.persistTeam(ED.c); else A.persistClient(ED.c); }
 function snapshot(){ return JSON.stringify(D().items); }
 function remember(){ ED.undo.push(ED._last || snapshot()); if (ED.undo.length > 60) ED.undo.shift(); ED.redo = []; }
+/* Parts of one widget broken apart stay linked: change the period, filters or columns of any part and the others
+   follow (everything but which box it shows and its name). Parts made before groups existed are linked by type. */
+const grpOf = it => it && it.cfg && it.cfg.part ? ((ED.c && ED.c.id) || '') + '|' + (TEAM() ? 't' : 'c') + '|' + (it.cfg.grp || 'type:' + it.type) : '';
+const sharedOf = c => { const o = Object.assign({}, c || {}); delete o.part; delete o.title; delete o.grp; return JSON.stringify(o); };
+function syncGroups(){
+  const items = (D() && D().items) || [], G = {};
+  items.forEach(it => { const g = grpOf(it); if (g) (G[g] = G[g] || []).push(it); });
+  ED.gs = ED.gs || {};
+  let changed = false;
+  Object.keys(G).forEach(g => {
+    const L = G[g], sig = L.map(i => sharedOf(i.cfg));
+    let src = null;
+    const known = ED.gs[g];
+    if (known != null){ const k = sig.findIndex(x => x !== known); if (k >= 0) src = L[k]; }
+    else if (new Set(sig).size > 1){ const n = {}; sig.forEach(x => { n[x] = (n[x] || 0) + 1; }); const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; src = L[sig.indexOf(best)]; }
+    if (src){
+      const sh = JSON.parse(sharedOf(src.cfg));
+      L.forEach(i => { if (i === src) return; const keep = {part: i.cfg.part, grp: i.cfg.grp}; if (i.cfg.title != null) keep.title = i.cfg.title; i.cfg = Object.assign({}, sh, keep); Object.keys(keep).forEach(k => { if (keep[k] == null) delete i.cfg[k]; }); });
+      changed = true;
+    }
+    ED.gs[g] = sharedOf((src || L[0]).cfg);
+  });
+  return changed;
+}
 function saved(){
+  if (syncGroups()) setTimeout(() => { if (ED.v && ED.v.isConnected) apply(); }, 0);
   const A = RA(); persistDoc(A);
   const s = ED.v && ED.v.querySelector('[data-saved]');
   if (s){ const t = s.querySelector('[data-savedt]'); s.classList.add('busy'); if (t) t.textContent = 'Saving…'; clearTimeout(ED._st); ED._st = setTimeout(() => { if (s.isConnected){ s.classList.remove('busy'); s.classList.add('ok'); stamp(true); setTimeout(() => s.classList.remove('ok'), 900); } }, 520); }
@@ -249,6 +274,7 @@ function saved(){
 }
 
 function board(per){
+  if (syncGroups()) persistDoc(RA());   /* parts of a widget broken apart that drifted apart are put back in step */
   const A = RA(), host = ED.v.querySelector('[data-board]'), R = ED.R, c = ED.c;
   const L = A.logosFor(c, D());
   ED._last = snapshot();
@@ -403,13 +429,16 @@ function movePage(P, from, to){
 function pageMenu(p, btn){
   closeMenus();
   const m = document.createElement('div'); m.className = 'aab-menu';
-  m.innerHTML = '<button type="button" data-a="rename">Rename</button><button type="button" data-a="dup">Duplicate page</button><button type="button" data-a="add">Add a widget to this page</button><button type="button" data-a="tidy">Line up this page</button><button type="button" data-a="del" class="bad">Delete page</button>';
+  const A0 = RA(), canPg = TEAM() && p.anchor && A0 && A0.sharePage && ED.c;
+  m.innerHTML = (canPg ? '<button type="button" data-a="share">Share this page…</button><button type="button" data-a="push">' + (A0.pagePushed(ED.c, p.anchor.id) ? '✓ Pushed to the client report · stop' : 'Push page to client report') + '</button><hr>' : '') + '<button type="button" data-a="rename">Rename</button><button type="button" data-a="dup">Duplicate page</button><button type="button" data-a="add">Add a widget to this page</button><button type="button" data-a="tidy">Line up this page</button><button type="button" data-a="del" class="bad">Delete page</button>';
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style.top = (r.bottom + 4) + 'px';
   m.addEventListener('click', e => {
     const a = (e.target.closest('[data-a]') || {}).dataset; if (!a) return; closeMenus();
     if (a.a === 'rename'){ const el = ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]'); const n = prompt('Page name', p.label); if (n == null || !n.trim()) return; remember(); p.anchor.cfg = Object.assign({}, p.anchor.cfg, {heading: n.trim()}); saved(); apply(); }
     if (a.a === 'tidy'){ tidy([p]); return; }
+    if (a.a === 'share'){ RA().sharePage(ED.c, p.anchor.id); return; }
+    if (a.a === 'push'){ const on = RA().pushPage(ED.c, p.anchor.id); FX().toast(on ? '“' + p.label + '” is on the client report, and stays in step with this page' : '“' + p.label + '” no longer follows this page (the copies stay on the client report)', 'ok'); return; }
     if (a.a === 'dup'){ dupPage(p); return; }
     if (a.a === 'add'){ const last = p.items.slice().sort((x, y) => (x.y + x.h) - (y.y + y.h)).pop(); insertAt(last, btn); }
     if (a.a === 'del'){
@@ -508,6 +537,7 @@ function insertAt(after, anchor){
 function redrawBoard(){ const periods = periodsOf(); const per = periods.indexOf(String(D().period)) > -1 ? String(D().period) : (TEAM() && periods.indexOf('30') > -1 ? '30' : periods[0]); ED.per = per; board(per); }
 /* The report changed: show it in place (moved widgets glide, changed ones redraw over their last picture, nothing reloads). */
 function apply(opt){
+  if (syncGroups()) persistDoc(RA());
   const host = ED.v && ED.v.querySelector('[data-board]');
   if (ED.B && ED.B.sync && host && host.contains(ED.B.grid)) ED.B.sync(opt); else redrawBoard();
   ED._last = snapshot();

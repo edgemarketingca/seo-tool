@@ -1363,7 +1363,7 @@ const kpiTile = (label, val, note, opts) => {
   opts = opts || {};
   const tag = opts.click ? 'button type="button"' : 'div';
   return '<' + tag + ' class="rp-kpi"' + (opts.click ? ' data-k="' + esc(opts.click) + '"' : '') + '><div class="rp-kpi-h"><div class="rp-kpi-l">' + esc(label) + '</div>' + (opts.icon || '') +
-    (opts.d && opts.d.txt ? '<span class="rp-kpi-dh ' + esc(opts.d.cls || '') + '">' + esc(String(opts.d.txt).replace(/^[▲▼]\s*/, m => (m.trim() === '▲' ? '+' : '-'))) + '</span>' : '<span class="rp-kpi-dh flat">0</span>') + '</div>' +
+    (opts.d && opts.d.txt ? '<span class="rp-kpi-dh ' + esc(opts.d.cls || '') + '">' + esc(String(opts.d.txt).replace(/^[▲▼]\s*/, m => (m.trim() === '▲' ? '+' : '-'))) + '</span>' : '') + '</div>' +
     '<div class="rp-kpi-v">' + val + (opts.d && opts.d.txt ? '<span class="aiv-delta ' + opts.d.cls + '" style="font-family:var(--ui,Inter,sans-serif)">' + esc(opts.d.txt) + '</span>' : '') + '</div>' +
     '<div class="rp-kpi-n">' + (note || '') + '</div>' + (opts.spark ? U.sparkline(opts.spark, opts.color || '#2a78d6') : '') + '</' + tag.split(' ')[0] + '>';
 };
@@ -1568,11 +1568,21 @@ function fsIsTest(r, domain){
   if (msg && msg.length <= 60 && /^(this is (just )?a |just a )?(test|testing)\b|^check\b/i.test(msg)) return true;
   return /\btest\b/i.test(name) && msg.length <= 80;
 }
+/* Not a submission at all: a CMS editing dialog sent while someone was logged in to the site (Concrete's block
+   edit forms: Title / Sub-Title / linkType, image, video, accordion, table and list settings, and the publish /
+   schedule dialog: From / To, cvPublishDate…). No contact details, and every field is a CMS setting. */
+const FS_CMS_ANY = /^(title|sub-?title|linktype|paragraph:?|image link|alt text|sizing option|max height|cvpublish\w*|content|entity|items per page|display pagination.*|custom attributes|default column|direction|header text color|table striping|lazy load image|initial state|item heading format|options|content alignment|\d+|sr#|videourl|size|width|height|show video information|progress bar color|filedata|from|to|name|ccm_\w+|btoken|bid|cid|arhandle|task|edit)$/i;
+const FS_CMS_KEY = /^(linktype|cvpublish\w*|filedata|item heading format|initial state|sizing option|show video information|progress bar color|table striping|lazy load image|header text color|items per page|display pagination.*|custom attributes|default column|content alignment|sr#|\d+|videourl|image link|alt text|max height|sub-?title|from|to|content|entity|ccm_\w+|btoken|arhandle)$/i;
+function fsIsCms(r){
+  if (!r || r.email || r.phone || String(r.message || '').trim()) return false;
+  const ks = Object.keys(r.fields || {});
+  return !!ks.length && ks.every(k => FS_CMS_ANY.test(String(k).trim())) && ks.some(k => FS_CMS_KEY.test(String(k).trim()));
+}
 /* opt.tests: keep test sends; opt.jobs: keep job applications. Both are left out by default, so the Leads widgets count real leads. */
 function formsModel(ctx, F, opt){
   opt = opt || {};
   const hid = new Set(ctx.formsHidden ? ctx.formsHidden() : []);
-  const all0 = (F && Array.isArray(F.rows) ? F.rows : []).filter(r => r && r.t), R = fsR(ctx.R);
+  const all0 = (F && Array.isArray(F.rows) ? F.rows : []).filter(r => r && r.t && !fsIsCms(r)), R = fsR(ctx.R);
   const hidden = hid.size ? all0.filter(r => hid.has(fxKeyOf(r))) : [];
   const all = hid.size && !opt.hidden ? all0.filter(r => !hid.has(fxKeyOf(r))) : all0;
   all.forEach(r => { if (r._t == null){ r._t = fsIsTest(r, ctx.domain); r._j = fsIsJob(r); } });
@@ -1581,7 +1591,7 @@ function formsModel(ctx, F, opt){
   const count = (list, key) => { const m = {}; list.forEach(r => { const k = r[key] || '—'; m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(k => ({k, n: m[k]})).sort((a, b) => b.n - a.n); };
   const forms = count(rows, 'form').map(x => x.k);
   const live = rows.filter(r => r.origin === 'live').map(fsDay).sort();
-  return {hiddenRows: hidden.filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), tests: all.filter(r => r._t && fsDay(r) >= R.since && fsDay(r) <= R.end).length, jobs: cur.filter(r => r._j).length, rows, cur, prev, count, forms, details: !!(F && F.details), first: (F && F.first) || '', liveSince: live[0] || '', hasPrev: !!(F && F.first && F.first <= R.prevEnd)};
+  return {hiddenRows: hidden.filter(r => fsDay(r) >= R.since && fsDay(r) <= R.end), tests: all.filter(r => r._t && fsDay(r) >= R.since && fsDay(r) <= R.end).length, jobs: cur.filter(r => r._j).length, rows, cur, prev, count, forms, details: !!(F && F.details), first: (F && F.first) || '', liveSince: live[0] || '', hasPrev: !!(F && F.first && F.first <= R.prevSince)};   /* a change only when tracking covered the whole period before (else +300% vs a half-tracked year) */
 }
 /* One submission, every field. */
 function fsOpen(ctx, r, M){
@@ -4270,7 +4280,7 @@ function peopleStore(c){
 /* Every row grouped into people. */
 function peopleModel(ctx, F){
   const store = ctx.people ? ctx.people.get() : {v: 1, p: {}}, P = store.p, R = ctx.R;
-  const rows = (F && Array.isArray(F.rows) ? F.rows : []).filter(r => r && r.t);
+  const rows = (F && Array.isArray(F.rows) ? F.rows : []).filter(r => r && r.t && !fsIsCms(r));
   const par = {};
   const add = k => { if (!(k in par)) par[k] = k; };
   const find = k => { add(k); let r = k; while (par[r] !== r) r = par[r]; while (par[k] !== r){ const n = par[k]; par[k] = r; k = n; } return r; };
@@ -4786,7 +4796,7 @@ function splitItems(it, spec){
   const mk = (p, x, y, c, h) => {
     const n = JSON.parse(JSON.stringify(it));
     Object.keys(n).forEach(k => { if (/^(af|hm|rf|from)$/.test(k) || k.startsWith('__')) delete n[k]; });
-    n.id = newItem(it.type).id; n.cfg = Object.assign({}, n.cfg || {}, {part: p.part}); if (p.title) n.cfg.title = p.title;
+    n.id = newItem(it.type).id; n.cfg = Object.assign({}, n.cfg || {}, {part: p.part, grp: (it.cfg && it.cfg.grp) || it.id}); if (p.title) n.cfg.title = p.title;
     Object.assign(n, {x, y, cols: c, h: Math.max(80, Math.round(h / SNAP) * SNAP), size: sizeOf(c), f2: 1, __new: 1});
     return n;
   };
@@ -6110,11 +6120,13 @@ function migrateKw(c){
 /* Writes one layout back to the client record (cfg left out when empty). */
 function persist(c, which){
   const R = reportsOf(c);
-  const clean = b => Object.assign({}, b, {items: b.items.map(i => { const o = layoutOf(i); if (i.cfg && Object.keys(i.cfg).length) o.cfg = i.cfg; if (i.from) o.from = i.from; return o; })});
+  const clean = b => Object.assign({}, b, {items: b.items.map(i => { const o = layoutOf(i); if (i.cfg && Object.keys(i.cfg).length) o.cfg = i.cfg; if (i.from) o.from = i.from; if (i.pfrom) o.pfrom = i.pfrom; return o; })});
   const next = Object.assign({}, c.reports || {});
   (which ? [which] : ['team', 'client']).forEach(k => { next[k] = clean(R[k]); });
   c.reports = next; R.src = next;
   try{ if (typeof save === 'function') save(); }catch(e){ console.warn(e); }
+  /* the team report changed: pushed pages and page links follow it */
+  if ((!which || which === 'team') && !persist.busy){ persist.busy = true; try{ syncPushedPages(c); republishPages(c); }catch(e){ console.warn('page sync', e); } finally { persist.busy = false; } }
 }
 
 function view(id){
@@ -6387,14 +6399,15 @@ async function shareMember(c, m){
    that client's report in full screen. The tool's own sign-in still applies:
    the link waits until the person is signed in and the client list has loaded. */
 /* #/rteam/<client>/w/<widget>/<period>: the team report showing that one widget (see draw). */
-let focusW = null;
+let focusW = null, focusP = null;   /* #/rteam/<client>/p/<page title id>: the team report showing that one page */
 function teamUrl(c, tab){ return location.origin + location.pathname + '#/' + tab + '/' + encodeURIComponent(c.id); }
 (function deepLink(){
-  const m = location.hash.match(/^#\/(rteam|rclient)\/([^/?#]+)(?:\/(w|m)\/([^/?#]+)(?:\/([^/?#]+))?)?$/);
+  const m = location.hash.match(/^#\/(rteam|rclient)\/([^/?#]+)(?:\/(w|m|p)\/([^/?#]+)(?:\/([^/?#]+))?)?$/);
   if (!m) return;
   const tab = m[1], id = decodeURIComponent(m[2]);
   if (m[3] === 'w' && tab === 'rteam'){ const p = m[5] ? decodeURIComponent(m[5]) : ''; focusW = {cid: id, wid: decodeURIComponent(m[4]), period: validPeriod(p) ? p : ''}; }
   if (m[3] === 'm' && tab === 'rteam') setWho(decodeURIComponent(m[4]));
+  if (m[3] === 'p' && tab === 'rteam') focusP = {cid: id, pid: decodeURIComponent(m[4])};
   const started = Date.now();
   const tryOpen = () => {
     const shell = document.getElementById('appShell');
@@ -6645,6 +6658,18 @@ function draw(){
       onPeriod: p => { focusW.period = p; draw(); },
       actionsHtml: '<button class="aiv-btn" type="button" data-fullteam>Show the whole team report</button>'}, logosFor(c, R.team)));
     v.querySelector('[data-fullteam]').addEventListener('click', () => { focusW = null; draw(); });
+    return;
+  }
+  /* One page from a page's team link: that page alone, as the team sees it, everything clickable. */
+  const fp = id === 'rteam' && focusP && focusP.cid === c.id ? pageOf(R.team.items, focusP.pid) : null;
+  if (id === 'rteam' && focusP && focusP.cid === c.id && !fp){ focusP = null; toastMsg('That page is no longer on the team report.'); }
+  if (fp){
+    const items = fp.items.map(it => Object.assign({}, it, {y: it.y - fp.top}));
+    renderBoard(v, Object.assign({mode: 'team', title: (c.name || ctx.domain) + ' — ' + fp.label, sub: esc(ctx.domain) + ' · one page · internal',
+      items, period: teamPeriod(R), ctx, editable: false, free: true,
+      onPeriod: p => { R.team.period = p; persist(c, 'team'); draw(); },
+      actionsHtml: '<button class="aiv-btn" type="button" data-fullteam>Show the whole team report</button>'}, logosFor(c, R.team)));
+    v.querySelector('[data-fullteam]').addEventListener('click', () => { focusP = null; draw(); });
     return;
   }
   if (id === 'rteam' && curWho && !memberOf(curWho)) setWho('');
@@ -7030,6 +7055,130 @@ const widgetLinkOf = (c, it, period) => { const L = reportsOf(c).team.wlinks || 
 const linkUrl = id => location.origin + location.pathname.replace(/[^\/]*$/, '') + 'client-report.html?r=' + encodeURIComponent(id);
 /* Internal link to one widget: opens the tool (sign-in required) on just that widget, fully clickable. */
 const widgetTeamUrl = (c, it, period) => teamUrl(c, 'rteam') + '/w/' + encodeURIComponent(it.id) + '/' + encodeURIComponent(period);
+/* ---------- A whole team-report page: public link, internal link, pushed to the client report ----------
+   A page is a page title (section) or the cover, and every widget after it up to the next page title.
+   Page links and pushed pages are kept in step with the team report: every change to it publishes the page
+   links again and adds, updates or removes the pushed widgets, so widgets added to the page later show too. */
+function pageOf(items, anchorId){
+  const L = (items || []).filter(it => it && it.y != null).slice().sort((a, b) => a.y - b.y || (a.x || 0) - (b.x || 0));
+  const i = L.findIndex(x => x.id === anchorId); if (i < 0) return null;
+  const out = [L[i]];
+  for (let j = i + 1; j < L.length && L[j].type !== 'section' && L[j].type !== 'cover'; j++) out.push(L[j]);
+  const a = L[i];
+  return {anchor: a, label: a.type === 'cover' ? 'Cover Page' : ((a.cfg || {}).heading || (a.cfg || {}).title || 'Untitled page'), items: out, top: Math.min(...out.map(x => x.y))};
+}
+const pageLinkId = (c, aid) => 'clientreport-' + c.id + '-p-' + String(aid).replace(/[^\w-]/g, '');
+const pageLinkOf = (c, aid) => { const L = reportsOf(c).team.plinks || {}; return L[aid] && /^clientreport-[\w-]+$/.test(L[aid]) ? L[aid] : pageLinkId(c, aid); };
+const pageTeamUrl = (c, aid) => teamUrl(c, 'rteam') + '/p/' + encodeURIComponent(aid);
+const teamPeriod = R => validPeriod(R.team.period) ? R.team.period : '30';
+async function publishPage(c, aid, id){
+  if (typeof fbDb === 'undefined' || !fbDb) throw new Error('Not connected to the cloud.');
+  const R = reportsOf(c), P = pageOf(R.team.items, aid);
+  if (!P) throw new Error('That page is no longer on the team report.');
+  const items = P.items.filter(it => W[it.type] && !W[it.type].internal).map(it => Object.assign(copyOf(it), {cfg: JSON.parse(JSON.stringify(it.cfg || {})), x: it.x || 0, y: it.y - P.top}));
+  const per = teamPeriod(R);
+  const doc = await buildDoc(c, {items, period: per, periods: clientPeriods(R), title: P.label + ' — ' + (c.name || ''), multi: true});
+  await fbDb.collection('publicViews').doc(id).set(doc);
+}
+/* every page with a link (R.team.plinks, or opened once: R.team.pshared) is published again shortly after a change */
+function republishPages(c){
+  const R = reportsOf(c), on = Object.keys(R.team.pshared || {});
+  if (!on.length || typeof fbDb === 'undefined' || !fbDb) return;
+  clearTimeout(pubTimers['pg' + c.id]);
+  pubTimers['pg' + c.id] = setTimeout(() => {
+    on.forEach(aid => { if (pageOf(R.team.items, aid)) publishPage(c, aid, pageLinkOf(c, aid)).catch(e => console.warn('page link publish', e)); });
+  }, 3000);
+}
+async function sharePage(c, aid){
+  const R = reportsOf(c), P = pageOf(R.team.items, aid); if (!P) return;
+  const copyBtns = (body, map) => body.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
+    const t = map[b.dataset.copy];
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { const o = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = o; }, 1400); },
+      () => { const f = body.querySelector('[data-f="' + b.dataset.copy + '"]'); if (f) f.select(); });
+  }));
+  U.openDrawer(P.label + ' · page links', '#171614', async body => {
+    const show = (id, note) => {
+      const url = linkUrl(id), team = pageTeamUrl(c, aid), PR = rangeOf(teamPeriod(R));
+      const embed = '<iframe src="' + url + '" style="width:100%;height:1400px;border:0" loading="lazy" title="' + P.label.replace(/"/g, '') + '"></iframe>';
+      body.innerHTML = '<div class="rp-share">' + (note ? '<p class="aiv-status" style="margin:0 0 10px">' + esc(note) + '</p>' : '') +
+        '<h4 style="margin:0 0 4px;font-size:13.5px">Client link (public)</h4>' +
+        '<p class="aiv-cap" style="margin:0 0 8px">Anyone with this link sees the page <b>' + esc(P.label) + '</b> (' + fmt(P.items.length - 1) + ' widget' + (P.items.length === 2 ? '' : 's') + ' today) in the client-report look, for <b>' + esc(PR.label) + '</b>. It stays in step with the team report: widgets you add to this page, change or remove show on the link within seconds. No names or contact details, unless a form widget’s own Share turns them on. Safe to embed in AgencyAnalytics.</p>' +
+        '<input readonly data-f="l" value="' + esc(url) + '">' +
+        '<label class="aiv-cap"><b>Embed code</b></label><textarea readonly rows="2" data-f="e">' + esc(embed) + '</textarea>' +
+        '<div class="aiv-actions"><button class="aiv-btn" type="button" data-copy="l">Copy link</button><button class="aiv-btn" type="button" data-copy="e">Copy embed code</button>' +
+        '<a class="aiv-btn" href="' + esc(url) + '" target="_blank" rel="noopener">Open</a>' +
+        '<button class="aiv-btn" type="button" data-new title="Make a new link and switch this one off for good">New link</button></div>' +
+        '<h4 style="margin:18px 0 4px;font-size:13.5px">Team link (internal)</h4>' +
+        '<p class="aiv-cap" style="margin:0 0 8px">For teammates: opens the tool (sign-in required) on this page alone, with everything the team report shows (names, contact details, drill-downs). Always the page as it is now.</p>' +
+        '<input readonly data-f="t" value="' + esc(team) + '">' +
+        '<div class="aiv-actions"><button class="aiv-btn" type="button" data-copy="t">Copy team link</button><a class="aiv-btn" href="' + esc(team) + '" target="_blank" rel="noopener">Open</a></div></div>';
+      copyBtns(body, {l: url, e: embed, t: team});
+      body.querySelectorAll('input[readonly]').forEach(i => i.addEventListener('focus', () => i.select()));
+      body.querySelector('[data-new]').addEventListener('click', () => regen(id));
+    };
+    const regen = async oldId => {
+      if (!confirm('Make a new link for this page?\n\nThe current link stops working straight away for everyone who has it (including any embed). You will need to send the new link.')) return;
+      body.innerHTML = '<div class="rp-share"><span><span class="aiv-spin"></span>Making a new link…</span></div>';
+      const rnd = Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
+      const newId = 'clientreport-' + c.id + '-p' + rnd;
+      try{
+        await publishPage(c, aid, newId);
+        let off = false;
+        try{ await fbDb.collection('publicViews').doc(oldId).delete(); off = true; }catch(e){}
+        if (!off){ try{ await fbDb.collection('publicViews').doc(oldId).set({type: 'revoked', revokedAt: Date.now()}); off = true; }catch(e){} }
+        R.team.plinks = Object.assign({}, R.team.plinks || {}, {[aid]: newId});
+        persist(c, 'team');
+        show(newId, off ? 'New link ready. The old link no longer works.' : 'New link ready, but the old link couldn’t be switched off. Try New link again.');
+      }catch(err){ body.innerHTML = '<div class="rp-share"><span class="aiv-status err">Couldn’t make the new link: ' + esc(err.message || String(err)) + '</span></div>'; }
+    };
+    body.innerHTML = '<div class="rp-share"><span><span class="aiv-spin"></span>Publishing this page…</span></div>';
+    const id = pageLinkOf(c, aid);
+    try{
+      await publishPage(c, aid, id);
+      if (!(R.team.pshared || {})[aid]){ R.team.pshared = Object.assign({}, R.team.pshared || {}, {[aid]: 1}); persist(c, 'team'); }
+      show(id);
+    }catch(err){ body.innerHTML = '<div class="rp-share"><span class="aiv-status err">Couldn’t publish: ' + esc(err.message || String(err)) + '</span></div>'; }
+  });
+}
+/* Push a whole page to the client report, and keep it in step: the page title and every widget on it (not the
+   team-only ones) are copied to the end of the client report; later, widgets added to the page on the team report
+   are added there too, changed ones follow, removed ones go. Pushing again stops it (the copies stay). */
+const pagePushed = (c, aid) => (reportsOf(c).team.ppush || []).indexOf(aid) > -1;
+function pushPage(c, aid){
+  const R = reportsOf(c), on = pagePushed(c, aid);
+  R.team.ppush = on ? (R.team.ppush || []).filter(x => x !== aid) : (R.team.ppush || []).concat(aid);
+  persist(c, 'team');
+  if (!on) syncPushedPages(c);
+  return !on;
+}
+function syncPushedPages(c){
+  const R = reportsOf(c), list = R.team.ppush || [];
+  if (!list.length) return false;
+  let changed = false;
+  list.forEach(aid => {
+    const P = pageOf(R.team.items, aid); if (!P) return;
+    const src = P.items.filter(it => W[it.type] && !W[it.type].internal), ids = new Set(src.map(i => i.id));
+    const cl = R.client.items;
+    /* the client copy of this page: copies whose source is on it (or was, and has gone) */
+    const mine = cl.filter(x => x.from && (ids.has(x.from) || x.pfrom === aid));
+    const bottom = cl.length ? Math.max(...cl.map(x => (x.y || 0) + (x.h || 0))) : 0;
+    const base = mine.length ? Math.min(...mine.map(x => x.y || 0)) : bottom + (cl.length ? GAP : 0);
+    src.forEach(it => {
+      const ex = cl.find(x => x.from === it.id);
+      if (ex){
+        const cfg = JSON.stringify(it.cfg || {});
+        if (JSON.stringify(ex.cfg || {}) !== cfg){ ex.cfg = JSON.parse(cfg); changed = true; }
+        if (ex.pfrom !== aid){ ex.pfrom = aid; changed = true; }
+        return;
+      }
+      cl.push(Object.assign(copyOf(it), {id: uid(), cfg: JSON.parse(JSON.stringify(it.cfg || {})), from: it.id, pfrom: aid, y: base + (it.y - P.top), x: it.x || 0, cols: it.cols, h: it.h, __new: 1}));
+      changed = true;
+    });
+    for (let k = cl.length - 1; k >= 0; k--){ const x = cl[k]; if (x.pfrom === aid && x.from && !ids.has(x.from)){ cl.splice(k, 1); changed = true; } }
+  });
+  if (changed){ persist(c, 'client'); autoPublish(c); }
+  return changed;
+}
 async function publishWidget(c, it, period, id){
   if (typeof fbDb === 'undefined' || !fbDb) throw new Error('Not connected to the cloud.');
   const def = W[it.type], title = ((it.cfg && it.cfg.title) || def.t);
@@ -7169,7 +7318,7 @@ window.EdgeReportsApp = {
   leave: () => { if (activeTab) show(null); },
   W, G, metaOf, logo, glyph, FT_COLS, FT_MODES, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, splitItems, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
   persistClient: c => { persist(c, 'client'); autoPublish(c); },
-  persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
+  persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), sharePage: (c, aid) => sharePage(c, aid), pushPage: (c, aid) => pushPage(c, aid), pagePushed: (c, aid) => pagePushed(c, aid), syncPushedPages: c => syncPushedPages(c), pageOf, shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
   share: (v, c) => share(v, c), regenerate: (v, c) => regenerate(v, c), openTemplates: c => openTemplates(c), brandPanel: (host, o) => brandPanel(host, o), datePanel: (host, c, R) => datePanel(host, c, R),
   redraw: () => { try{ draw(); }catch(e){} },
   clientItems: c => reportsOf(c).client.items.slice(),
