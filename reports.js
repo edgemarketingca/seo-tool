@@ -6560,7 +6560,7 @@ function ctxFor(c){
       }), v => { dc.people = v; });
     }
     /* Form inbox: the same forms payload (the team key sees every detail). */
-if (name === 'formsc') return ctx.get('forms');
+if (name === 'formsc') return self.get('forms');   /* the widget's own period (self), not the report's: a table on "last 12 months" in a "last month" report loads 12 months */
 return Promise.reject(new Error('Unknown data source ' + name));
   };
   /* Pathways for one traffic type (all, organic, paid, direct, referral, other). */
