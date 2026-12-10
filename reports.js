@@ -1112,6 +1112,13 @@ body.rp-moving .rp-grid.free > .rp-w:not(.moving){transition:left .32s cubic-bez
 /* the purple period pill under a widget's title is left out (the period is in the widget's toolbar and Selected panel) */
 .rp-perb,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-perb{display:none !important;}
 html body .rp-kwpub{scrollbar-width:none !important;-ms-overflow-style:none;}
+/* Right-click menu, and the mark on a widget kept off shared links */
+.rp-ctx{position:fixed;z-index:10050;background:#fff;border:1px solid #E6E8EB;border-radius:10px;box-shadow:0 12px 32px rgba(16,24,40,.16);padding:6px;width:250px;font:13px/1.4 inherit}
+.rp-ctx button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;font:600 13px/1.3 inherit;color:#171614;cursor:pointer}
+.rp-ctx button:hover,.rp-ctx button:focus{background:#F3F4F6;outline:none}
+.rp-ctx p{margin:2px 10px 6px;font-size:11.5px;color:#7A8290}
+.rp-w.rp-pubhid > *{opacity:.55}
+.rp-w.rp-pubhid::after{content:'Hidden from shared links';position:absolute;left:12px;top:-10px;z-index:3;background:#171614;color:#fff;font:600 10.5px/1 inherit;padding:5px 8px;border-radius:999px;pointer-events:none}
 /* Break apart: a part shows only its box, filling the widget; the box drops its own border (the widget is the box now) */
 .rp-ib.rp-split-off,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-ib.rp-split-off{display:none !important;}
 [data-body] .rp-part-x,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) [data-body] .rp-part-x{display:none !important;}
@@ -5191,6 +5198,7 @@ function renderBoard(root, o){
     if (prev) el.dataset.calm = '1';
     /* ownHead: the widget draws its own header (title included), so the board's stays hidden outside editing even when it has a title. */
     el.className = 'rp-w ' + (it.size || 'l') + (def && def.plain && (def.ownHead || !(it.cfg && it.cfg.title)) ? ' plain' : '') + (def && def.sec ? ' sec' : '');
+    if (o.editable && it.cfg && it.cfg.pubHide) el.classList.add('rp-pubhid');   /* kept off shared links: marked in the editor */
     if (it.__new){ delete it.__new; el.classList.add('rp-new'); setTimeout(() => el.classList.remove('rp-new'), 1700); setTimeout(() => { try{ el.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }catch(e){} }, 80); }
     el.style.setProperty('--tint', m.tint);
     el.dataset.id = it.id; el.dataset.type = it.type;
@@ -5224,6 +5232,30 @@ function renderBoard(root, o){
       (o.editable ? '<div class="rp-rz e" data-rz="e" title="Drag to change the width"></div><div class="rp-rz s" data-rz="s" title="Drag to change the height (double-click: fit)"></div>' +
         '<div class="rp-rz se" data-rz="se" title="Drag to resize (double-click: fit height)">' + glyph('resize', 12) + '</div>' : '');
     const body = el.querySelector('[data-body]');
+    /* Right-click a widget: show it on shared links (public client report, page and AgencyAnalytics links) or hide it from them */
+    if (o.editable) el.addEventListener('contextmenu', e => {
+      if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault(); e.stopPropagation();
+      document.querySelectorAll('.rp-ctx').forEach(m => m.remove());
+      const hid = !!(it.cfg && it.cfg.pubHide);
+      const m = document.createElement('div'); m.className = 'rp-ctx'; m.setAttribute('role', 'menu');
+      m.innerHTML = '<button type="button" role="menuitem" data-pub>' + (hid ? '👁 Show on shared links' : '🚫 Hide from shared links') + '</button>' +
+        '<p>' + (hid ? 'Hidden from the public client report, page links and AgencyAnalytics embeds. Still here for you.' : 'Shared links are the public client report, page links and AgencyAnalytics embeds. Hiding keeps it here for you.') + '</p>';
+      document.body.appendChild(m);
+      const W0 = m.offsetWidth, H0 = m.offsetHeight;
+      m.style.left = Math.min(e.clientX, innerWidth - W0 - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - H0 - 8) + 'px';
+      const close = () => { m.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc1, true); removeEventListener('scroll', close, true); };
+      const away = ev => { if (!m.contains(ev.target)) close(); };
+      const esc1 = ev => { if (ev.key === 'Escape') close(); };
+      setTimeout(() => { addEventListener('pointerdown', away, true); addEventListener('keydown', esc1, true); addEventListener('scroll', close, true); }, 0);
+      m.querySelector('[data-pub]').addEventListener('click', () => {
+        const c2 = Object.assign({}, it.cfg || {}); if (hid) delete c2.pubHide; else c2.pubHide = true; it.cfg = c2;
+        el.classList.toggle('rp-pubhid', !hid);
+        close(); commit();
+        if (window.EDGE_FX && EDGE_FX.toast) EDGE_FX.toast(hid ? 'Shows on shared links again' : 'Hidden from shared links (still here for you)', 'ok');
+      });
+      m.querySelector('[data-pub]').focus();
+    });
     /* a part of a widget broken apart shows only its box; a whole widget offers Break apart once it shows 2+ boxes */
     {
       const part = it.cfg && it.cfg.part, splitB = el.querySelector('[data-split]');
@@ -6987,7 +7019,8 @@ const embedCode = url => '<iframe src="' + url + '" style="width:100%;height:220
 /* over = {items, period, title}: a one-widget page (Share link on a team widget) instead of the client report. */
 async function buildDoc(c, over){
   const R = reportsOf(c), ctx = ctxFor(c);
-  const period = over ? over.period : clientPeriod(R), items = over ? over.items : R.client.items;
+  /* widgets hidden from shared links (right-click › Hide) are left out of every shared copy but a single widget's own link */
+  const period = over ? over.period : clientPeriod(R), items = (over ? over.items : R.client.items).filter(it => (over && !over.multi) || !(it.cfg && it.cfg.pubHide));
   ctx.R = rangeOf(period);
   const need = new Set(); items.forEach(it => ((W[it.type] && W[it.type].needs) || []).forEach(n => need.add(n)));
   const s = AIV.tracker();
@@ -7095,7 +7128,10 @@ async function publishPage(c, aid, id){
   if (typeof fbDb === 'undefined' || !fbDb) throw new Error('Not connected to the cloud.');
   const R = reportsOf(c), P = pageOf(R.team.items, aid);
   if (!P) throw new Error('That page is no longer on the team report.');
-  const items = P.items.filter(it => W[it.type] && !W[it.type].internal).map(it => Object.assign(copyOf(it), {cfg: JSON.parse(JSON.stringify(it.cfg || {})), x: it.x || 0, y: it.y - P.top}));
+  /* the public page link is the widgets alone: no page title (section / cover), nothing hidden from shared links */
+  const keep = P.items.filter(it => W[it.type] && !W[it.type].internal && it.type !== 'section' && it.type !== 'cover' && !(it.cfg && it.cfg.pubHide));
+  const top = keep.length ? Math.min(...keep.map(x => x.y)) : P.top;
+  const items = keep.map(it => Object.assign(copyOf(it), {cfg: JSON.parse(JSON.stringify(it.cfg || {})), x: it.x || 0, y: it.y - top}));
   const per = teamPeriod(R);
   const doc = await buildDoc(c, {items, period: per, periods: clientPeriods(R), title: P.label + ' — ' + (c.name || ''), multi: true});
   await fbDb.collection('publicViews').doc(id).set(doc);

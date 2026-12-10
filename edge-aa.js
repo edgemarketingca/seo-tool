@@ -243,7 +243,7 @@ function remember(){ ED.undo.push(ED._last || snapshot()); if (ED.undo.length > 
 /* Parts of one widget broken apart stay linked: change the period, filters or columns of any part and the others
    follow (everything but which box it shows and its name). Parts made before groups existed are linked by type. */
 const grpOf = it => it && it.cfg && it.cfg.part ? ((ED.c && ED.c.id) || '') + '|' + (TEAM() ? 't' : 'c') + '|' + (it.cfg.grp || 'type:' + it.type) : '';
-const sharedOf = c => { const o = Object.assign({}, c || {}); delete o.part; delete o.title; delete o.grp; return JSON.stringify(o); };
+const sharedOf = c => { const o = Object.assign({}, c || {}); delete o.part; delete o.title; delete o.grp; delete o.pubHide; return JSON.stringify(o); };
 function syncGroups(){
   const items = (D() && D().items) || [], G = {};
   items.forEach(it => { const g = grpOf(it); if (g) (G[g] = G[g] || []).push(it); });
@@ -257,7 +257,7 @@ function syncGroups(){
     else if (new Set(sig).size > 1){ const n = {}; sig.forEach(x => { n[x] = (n[x] || 0) + 1; }); const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; src = L[sig.indexOf(best)]; }
     if (src){
       const sh = JSON.parse(sharedOf(src.cfg));
-      L.forEach(i => { if (i === src) return; const keep = {part: i.cfg.part, grp: i.cfg.grp}; if (i.cfg.title != null) keep.title = i.cfg.title; i.cfg = Object.assign({}, sh, keep); Object.keys(keep).forEach(k => { if (keep[k] == null) delete i.cfg[k]; }); });
+      L.forEach(i => { if (i === src) return; const keep = {part: i.cfg.part, grp: i.cfg.grp}; if (i.cfg.title != null) keep.title = i.cfg.title; if (i.cfg.pubHide) keep.pubHide = true; i.cfg = Object.assign({}, sh, keep); Object.keys(keep).forEach(k => { if (keep[k] == null) delete i.cfg[k]; }); });
       changed = true;
     }
     ED.gs[g] = sharedOf((src || L[0]).cfg);
