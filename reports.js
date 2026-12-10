@@ -1586,6 +1586,12 @@ function fsIsTest(r, domain){
   if (r.test) return true;   /* the tracker's flag, or our own rules below: either one makes it a test */
   const f = r.fields || {}, vals = [r.name, r.email, r.company, r.message].concat(Object.values(f)).map(v => String(v == null ? '' : v));
   if (vals.some(v => /@edgemarketing\.ca\b/i.test(v))) return true;
+  /* Placeholder contact details: test@…, …@test.com / example.com, or a name field that just says "Test" (forms whose
+     name and email sit in their own fields, e.g. "Child's Full Name" and "Mother's Email"). */
+  const emails = [r.email].concat(Object.keys(f).filter(k => /e-?mail/i.test(k)).map(k => f[k])).map(v => String(v || '').trim().toLowerCase()).filter(v => v.indexOf('@') > 0);
+  if (emails.some(v => /^test(ing)?\d*@/.test(v) || /@(test|testing)\.(com|ca|org|net)$/.test(v) || /@(mailinator|yopmail)\./.test(v))) return true;
+  const names = [r.name].concat(Object.keys(f).filter(k => /name/i.test(k)).map(k => f[k])).map(v => String(v || '').trim()).filter(Boolean);
+  if (names.some(v => /^(test(ing)?|asdf+|qwerty)(\s+(test(ing)?|user|name))?$/i.test(v))) return true;
   const em = String(r.email || '').toLowerCase().split('@')[1] || '', d = String(domain || '').toLowerCase().replace(/^www\./, '');
   if (em && d && (em === d || em.slice(-d.length - 1) === '.' + d) && !fsIsJob(r)) return true;
   const mk = Object.keys(f).find(k => FS_MSG.test(k) && String(f[k]).trim());
