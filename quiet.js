@@ -165,6 +165,7 @@ function stageOf(){
 }
 const cascade = safe(() => {
   if (RM.matches || offApp()) return;
+  if (document.body.classList.contains('aab-on')) return;   /* not over the report editor: it has its own motion */
   const host = stageOf();
   if (!host) return;
   let i = 0;
@@ -172,7 +173,7 @@ const cascade = safe(() => {
     if (!k.offsetParent || i > 9) { k.style.removeProperty('--q-i'); return; }
     k.style.setProperty('--q-i', i++);
   });
-  host.classList.remove('q-cascade'); void host.offsetWidth; host.classList.add('q-cascade');
+  host.classList.remove('q-cascade'); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add('q-cascade')));
   clearTimeout(host._quietT);
   host._quietT = setTimeout(() => host.classList.remove('q-cascade'), 1100);
 });

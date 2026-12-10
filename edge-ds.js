@@ -500,7 +500,7 @@ const ORDER = ['seo', 'maint', 'ads', 'social', 'report'];
 const secRaw = () => { const b = document.body.classList; return ORDER.find(k => b.contains('os-sec-' + k)) || 'seo'; };
 /* Live SERP is a tool inside SEO (next to the GBP Tracker); 'serp' is still reported so its own look applies. */
 const secNow = () => { const k = secRaw(); if (k === 'seo'){ try{ if (((window.EDGE && EDGE.current && EDGE.current()) || state.seoModule) === 'serp') return 'serp'; }catch(e){} } return k; };
-const onHub = () => { const h = $('hubScreen'); return !!(h && (h.classList.contains('on') || getComputedStyle(h).display !== 'none')); };
+const onHub = () => { const h = $('hubScreen'); return !!(h && (h.classList.contains('on') || (h.style.display && h.style.display !== 'none'))); };   /* no getComputedStyle: it forced a layout on every call */
 
 /* --- the badge in the top bar: where you are --- */
 function paintBadge(){

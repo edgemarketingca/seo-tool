@@ -117,7 +117,7 @@ const platLabel = (p, sz) => BRAND[p] ? '<span class="rp-nm">' + logo(p, sz || 1
 const PERIODS = [['today', 'Today', 'Today'], ['7', 'Last 7 days', '7 days'], ['30', 'Last 30 days', '30 days'], ['90', 'Last 90 days', '90 days'], ['thisMonth', 'This month', 'This month'],
   ['lastMonth', 'Last month', 'Last month'], ['lastQuarter', 'Last quarter', 'Last quarter'], ['ytd', 'Year to date', 'Year to date'], ['365', 'Last 12 months', '12 months']];
 /* What a client report offered before periods could be chosen: kept for reports set up then. */
-const CLIENT_PERIODS_DEFAULT = ['30', '90', 'lastMonth', '365'];
+const CLIENT_PERIODS_DEFAULT = ['today', '30', '90', 'lastMonth', '365'];
 const validPeriod = p => PERIODS.some(x => x[0] === String(p));
 function rangeOf(p){
   const end0 = addDays(today(), -1);
@@ -149,7 +149,8 @@ function rangeOf(p){
     text: prettyDate(since) + ' – ' + prettyDate(end)};
 }
 /* A widget's own period (cfg.period), or '' when it follows the board. */
-const ownPeriod = it => it && it.cfg && validPeriod(it.cfg.period) ? String(it.cfg.period) : '';
+/* Every widget follows the report's period (the picker at the top): a widget no longer keeps a period of its own. */
+const ownPeriod = it => '';
 /* The name of the month n months after last month (prettyMonth(0): last month, prettyMonth(1): this month). */
 const prettyMonth = n => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() - 1 + n, 1).toLocaleDateString('en-CA', {month: 'long'}); };
 /* Day or week buckets for charts over a range. */
@@ -1109,9 +1110,22 @@ body.rp-moving .rp-grid.free > .rp-w:not(.moving){transition:left .32s cubic-bez
 .rp-kwpub{padding:0 !important;overflow:hidden;}
 /* The keyword report reads like the widgets around it: no scrollbar of its own (wheel, trackpad and touch
    still scroll it), and a soft fade at the bottom while there is more below. */
+/* the explanatory notes under widgets are left out everywhere (the numbers speak for themselves) */
+.aiv-foot,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .aiv-foot{display:none !important;}
 /* the purple period pill under a widget's title is left out (the period is in the widget's toolbar and Selected panel) */
 .rp-perb,html body:not(#_s1):not(#_s2):not(#_s3):not(#_s4) .rp-perb{display:none !important;}
 html body .rp-kwpub{scrollbar-width:none !important;-ms-overflow-style:none;}
+/* Selected together (Shift/Ctrl-click) and grouped (right-click › Group) */
+.rp-w.aab-msel{outline:2px solid #7C5CFA;outline-offset:3px;box-shadow:0 0 0 6px rgba(124,92,250,.12)}
+.rp-w[data-ug]::before{content:'';position:absolute;inset:-6px;border:1.5px dashed rgba(124,92,250,.35);border-radius:14px;pointer-events:none;opacity:0;transition:opacity .2s}
+body:not(.rp-public) .aab:not(.preview) .rp-w[data-ug]:hover::before,.aab:not(.preview) .rp-w[data-ug].aab-msel::before{opacity:1}
+.rp-ctx .rp-ctx-i{display:flex;align-items:center;gap:10px}
+.rp-ctx .rp-ctx-i svg{width:16px;height:16px;flex:none}
+.rp-ctx .rp-ctx-k{margin-left:auto;font:500 11px/1 inherit;color:#9AA1AC}
+.rp-ctx hr{border:0;border-top:1px solid #EEF0F2;margin:5px 4px}
+.rp-ctx .rp-ctx-h{margin:4px 10px 6px;font:700 10.5px/1 inherit;letter-spacing:.06em;text-transform:uppercase;color:#9AA1AC}
+.rp-ctx{animation:rpCtxIn .16s cubic-bezier(.2,.9,.3,1.2);transform-origin:top left}
+@keyframes rpCtxIn{from{opacity:0;transform:scale(.94) translateY(-4px)}to{opacity:1;transform:none}}
 /* Right-click menu, and the mark on a widget kept off shared links */
 .rp-ctx{position:fixed;z-index:10050;background:#fff;border:1px solid #E6E8EB;border-radius:10px;box-shadow:0 12px 32px rgba(16,24,40,.16);padding:6px;width:250px;font:13px/1.4 inherit}
 .rp-ctx button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;font:600 13px/1.3 inherit;color:#171614;cursor:pointer}
@@ -3637,8 +3651,8 @@ if (t.closest('[data-more]')){ shown += 30; return draw(); }
 if (t.closest('[data-hidt]')){ showHid = !showHid; shown = 30; return draw(); }
 const hb = t.closest('[data-hide]');
 if (hb){ const r = view[Number(hb.dataset.hide)]; if (!r) return; const on = !r.__hid, row = hb.closest('.rp-fx-row');
-  const go = () => { ctx.hideForm(r, on); if (on){ cur.splice(cur.indexOf(r), 1); r.__hid = true; hidRows.push(r); } else { hidRows.splice(hidRows.indexOf(r), 1); delete r.__hid; cur.push(r); }
-    draw(); fxToast(h, on ? 'Hidden from every report and link for this client' : 'Showing again on every report and link', on ? () => { ctx.hideForm(r, false); hidRows.splice(hidRows.indexOf(r), 1); delete r.__hid; cur.push(r); draw(); } : null); };
+  const go = () => { ctx.hideForm(r, on, h); if (on){ cur.splice(cur.indexOf(r), 1); r.__hid = true; hidRows.push(r); } else { hidRows.splice(hidRows.indexOf(r), 1); delete r.__hid; cur.push(r); }
+    draw(); fxToast(h, on ? 'Hidden from every report and link for this client' : 'Showing again on every report and link', on ? () => { ctx.hideForm(r, false, h); hidRows.splice(hidRows.indexOf(r), 1); delete r.__hid; cur.push(r); draw(); } : null); };
   if (row && on && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)){ row.classList.add('bye'); setTimeout(go, 260); } else go();
   return; }
 const k = t.closest('.rp-kpi[data-k]'); if (k && k.dataset.k.indexOf('fx||') === 0){ const p = k.dataset.k.split('||'); return set(p[1], p.slice(2).join('||')); }
@@ -3739,8 +3753,8 @@ render(h, ctx, w, D){
       const k = b.dataset.k, src = showHid ? hidRows : cur, r = src.find(x => fxKeyOf(x) === k); if (!r) return;
       const tr = b.closest('tr'); if (tr) tr.classList.add('bye');
       setTimeout(() => {
-        if (showHid){ ctx.hideForm(r, false); hidRows = hidRows.filter(x => x !== r); cur.push(r); cur.sort((a, b2) => a.t < b2.t ? 1 : -1); if (!hidRows.length) showHid = false; }
-        else { ctx.hideForm(r, true); cur.splice(cur.indexOf(r), 1); hidRows.unshift(r); }
+        if (showHid){ ctx.hideForm(r, false, h); hidRows = hidRows.filter(x => x !== r); cur.push(r); cur.sort((a, b2) => a.t < b2.t ? 1 : -1); if (!hidRows.length) showHid = false; }
+        else { ctx.hideForm(r, true, h); cur.splice(cur.indexOf(r), 1); hidRows.unshift(r); }
         draw();
       }, 220);
     }));
@@ -4998,6 +5012,8 @@ function renderBoard(root, o){
   ctx.saveItem = o.editable ? () => commit() : null;
   /* Draw every widget again (after new data, e.g. imported form submissions). */
   ctx.redraw = () => drawAll();
+  /* A submission was hidden or shown in one form widget: the other form widgets on the board follow at once. */
+  ctx.fxRefresh = src => items.forEach(i => { if (!/^forms_/.test(i.type)) return; const el = elOf(i); if (el && !(src && el.contains(src))) refresh(i.id); });
 
   const elOf = it => grid.querySelector('.rp-w[data-id="' + cssEsc(it.id) + '"]');
   const PG_HEAD = 84, PG_FOOT = 58, PG_GAP = 40;
@@ -5011,7 +5027,11 @@ function renderBoard(root, o){
   /* Every page is at least one full page long, like an AgencyAnalytics page:
      the sheet keeps a US-letter shape (11 / 8.5) and only grows when its widgets
      need more room. Pages stack one after another with a gap between. */
-  const sheetW = () => (grid.clientWidth || 1100) + 68;
+  /* the sheet's width, measured once and kept until the grid is resized (measuring it on every call forced the
+     browser to lay the page out again and again while the report was being drawn) */
+  let sheetW0 = 0;
+  const sheetW = () => sheetW0 || (sheetW0 = (grid.clientWidth || 1100) + 68);
+  if (window.ResizeObserver){ let gw = 0; new ResizeObserver(en => { const w = Math.round(en[0].contentRect.width); if (w && w !== gw){ gw = w; sheetW0 = 0; } }).observe(grid); }
   const minPageH = () => Math.round(sheetW() * 11 / 8.5);
   function pageLayout(skip){
     const st = pageStarts(skip), top = [], H = [], off = [], end = [];
@@ -5199,6 +5219,7 @@ function renderBoard(root, o){
     /* ownHead: the widget draws its own header (title included), so the board's stays hidden outside editing even when it has a title. */
     el.className = 'rp-w ' + (it.size || 'l') + (def && def.plain && (def.ownHead || !(it.cfg && it.cfg.title)) ? ' plain' : '') + (def && def.sec ? ' sec' : '');
     if (o.editable && it.cfg && it.cfg.pubHide) el.classList.add('rp-pubhid');   /* kept off shared links: marked in the editor */
+    if (o.editable && it.cfg && it.cfg.ug) el.dataset.ug = it.cfg.ug;
     if (it.__new){ delete it.__new; el.classList.add('rp-new'); setTimeout(() => el.classList.remove('rp-new'), 1700); setTimeout(() => { try{ el.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }catch(e){} }, 80); }
     el.style.setProperty('--tint', m.tint);
     el.dataset.id = it.id; el.dataset.type = it.type;
@@ -5213,7 +5234,7 @@ function renderBoard(root, o){
     const aaLogo = aa && m.src.length && BRAND[m.src[0]] ? '<span class="rp-aalogo">' + logo(m.src[0], 16) + '</span>' : '';
     const ownP = ownPeriod(it), ownR = ownP ? rangeOf(ownP) : null, dated = !def.sec && !def.form && (def.needs || []).length > 0;
     const perBadge = ownR ? '<span class="rp-perb" title="This widget always shows ' + esc(ownR.label.toLowerCase()) + ', whatever period the report is on. Right now: ' + esc(ownR.text) + '">' + glyph('cal', 11) + esc(ownR.label) + ' <em>' + esc(ownR.text) + '</em></span>' : '';
-    const perPick = o.editable && dated ? '<span class="rp-ib rp-edit-only rp-perpick" title="The period this widget shows. “Follow the report” uses the report’s period; anything else stays fixed, and moves on by itself (Last month shows November in December, December in January)">' + glyph('cal', 12) +
+    const perPick = false && o.editable && dated ? '<span class="rp-ib rp-edit-only rp-perpick" title="The period this widget shows. “Follow the report” uses the report’s period; anything else stays fixed, and moves on by itself (Last month shows November in December, December in January)">' + glyph('cal', 12) +
       '<select data-wper aria-label="Period"><option value="">Follow the report</option>' + PERIODS.map(x => '<option value="' + x[0] + '"' + (x[0] === ownP ? ' selected' : '') + '>Always ' + esc(x[1].toLowerCase()) + '</option>').join('') + '</select></span>' : '';
     el.innerHTML = '<div class="rp-wh"><div class="rp-wt">' + (def.plain && !(it.cfg && it.cfg.title) ? '' : wIcon(it.type)) + '<div style="min-width:0"><h3><span class="rp-drag" title="Drag to move, or click then click where it should go" aria-hidden="true">⠿</span>' + aaLogo + (def.sec && !(it.cfg && it.cfg.title) ? '' : esc(title)) + '</h3>' +
       (o.mode === 'team' && def.d && !def.plain ? '<p>' + esc(def.d) + '</p>' : '') + (def.plain ? '' : srcChip(it.type)) + perBadge + '</div></div><div class="rp-acts">' +
@@ -5236,6 +5257,7 @@ function renderBoard(root, o){
     if (o.editable) el.addEventListener('contextmenu', e => {
       if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       e.preventDefault(); e.stopPropagation();
+      if (o.onContext){ const sb = el.querySelector('[data-split]'); o.onContext(it, e, {el, canSplit: !!(sb && !sb.classList.contains('rp-split-off')), split: () => sb && sb.click()}); return; }
       document.querySelectorAll('.rp-ctx').forEach(m => m.remove());
       const hid = !!(it.cfg && it.cfg.pubHide);
       const m = document.createElement('div'); m.className = 'rp-ctx'; m.setAttribute('role', 'menu');
@@ -5555,7 +5577,13 @@ function renderBoard(root, o){
       el.classList.remove('moving', 'placing'); document.body.classList.remove('rp-moving');
       el.style.left = ''; el.style.top = '';
       if (ph) ph.remove();
-      compact(items, null); items.sort(byPos); layoutAll(); commit();
+      /* the other widgets of its group (right-click › Group) move with it */
+      const ug = it.cfg && it.cfg.ug, i0 = items.indexOf(it);
+      if (ug && snap[i0]){
+        const dx = it.x - snap[i0].x, dy = it.y - snap[i0].y;
+        items.forEach((x, i) => { if (x !== it && x.cfg && x.cfg.ug === ug && snap[i]){ x.x = Math.max(0, Math.min(12 - (x.cols || 6), snap[i].x + dx)); x.y = Math.max(0, snap[i].y + dy); } });
+      }
+      compact(items, null); items.sort(byPos); layoutFlip(); commit();
     };
     const restore = () => {
       grid.classList.remove('rp-guides');
@@ -6543,7 +6571,7 @@ function ctxFor(c){
   ctx.formsHidden = () => Array.isArray(c.formsHidden) ? c.formsHidden : [];
   ctx.formsShown = () => Array.isArray(c.formsShown) ? c.formsShown : [];
   /* Hide puts a submission in formsHidden; Show takes it out, and for a test send (hidden by itself) adds it to formsShown. */
-  ctx.hideForm = (r, on) => { const k = fxKeyOf(r), L = ctx.formsHidden().filter(x => x !== k), S = ctx.formsShown().filter(x => x !== k); if (on) L.push(k); else if (r && r._t) S.push(k); c.formsHidden = L.slice(-5000); c.formsShown = S.slice(-5000); saveState(); republishFor(c); };
+  ctx.hideForm = (r, on, src) => { const k = fxKeyOf(r), L = ctx.formsHidden().filter(x => x !== k), S = ctx.formsShown().filter(x => x !== k); if (on) L.push(k); else if (r && r._t) S.push(k); c.formsHidden = L.slice(-5000); c.formsShown = S.slice(-5000); saveState(); republishFor(c); if (ctx.fxRefresh) setTimeout(() => ctx.fxRefresh(src), 0); };
   const noTracker = () => Promise.reject(new Error('Connect the AI Visibility Tracker first (AI Visibility tab, ⚙).'));
   const noSite = () => Promise.reject(new Error('Add this client’s website on the Dashboard tab first.'));
   /* A widget with its own period (cfg.period) asks through a copy of ctx carrying its dates (this.R). */
@@ -6655,7 +6683,7 @@ function logosFor(c, board){
   return {clientLogo: cl, agencyLogo: window.EDGE_LOGO || '', clientName: c.name || dom};
 }
 /* Periods the client may switch between, and the one the report opens on. */
-const clientPeriods = R => { const p = (R.client.periods || CLIENT_PERIODS_DEFAULT).filter(validPeriod); return p.length ? p : ['lastMonth']; };
+const clientPeriods = R => { const p = (R.client.periods || CLIENT_PERIODS_DEFAULT).filter(validPeriod); if (p.indexOf('today') < 0) p.unshift('today'); return p.length ? p : ['lastMonth']; };   /* Today is always on offer */
 const clientPeriod = R => { const ps = clientPeriods(R); return ps.indexOf(String(R.client.period)) > -1 ? String(R.client.period) : ps[0]; };
 function periodNote(R){
   const ps = clientPeriods(R), lbl = k => (PERIODS.find(x => x[0] === k) || [0, k])[1];
@@ -7258,7 +7286,7 @@ async function shareWidget(c, it, period){
       const embed = '<iframe src="' + url + '" style="width:100%;height:900px;border:0" loading="lazy" title="' + title.replace(/"/g, '') + '"></iframe>';
       body.innerHTML = '<div class="rp-share">' + (note ? '<p class="aiv-status" style="margin:0 0 10px">' + esc(note) + '</p>' : '') +
         '<h4 style="margin:0 0 4px;font-size:13.5px">Client link (public)</h4>' +
-        '<p class="aiv-cap" style="margin:0 0 8px">Anyone with this link sees <b>' + esc(title) + '</b> on its own, in the client-report look, for <b>' + esc(PR.label || period) + '</b> (' + esc(PR.text) + ' today). ' + (ownPeriod(it) ? 'It always shows ' + esc((PR.label || '').toLowerCase()) + ', so it moves on by itself' + (period === 'lastMonth' ? ': next month it shows ' + esc(prettyMonth(1)) + ' without a new link' : '') + '. ' : 'To keep it on a fixed period that moves on by itself (like “Always last month”), pick it in this widget’s Period menu while editing, then share again. ') + 'Numbers stay up to date.</p>' +
+        '<p class="aiv-cap" style="margin:0 0 8px">Anyone with this link sees <b>' + esc(title) + '</b> on its own, in the client-report look, for <b>' + esc(PR.label || period) + '</b> (' + esc(PR.text) + ' today). ' + 'Numbers stay up to date.</p>' +
         (FX_TYPES.test(it.type) ? '<label class="rp-fx-share" style="margin:0 0 10px"><input type="checkbox" data-fxc' + (fxSharedCs([it]) ? ' checked' : '') + '><span><b>Show who sent each form on this link</b>: names, emails, phones and everything they wrote. Off by default; anyone with the link can see them. Hidden submissions stay hidden.</span></label>' : '') +
         '<input readonly data-f="l" value="' + esc(url) + '">' +
         '<label class="aiv-cap"><b>Embed code</b></label><textarea readonly rows="2" data-f="e">' + esc(embed) + '</textarea>' +
@@ -7374,7 +7402,7 @@ window.EdgeReportsApp = {
   leave: () => { if (activeTab) show(null); },
   W, G, metaOf, logo, glyph, FT_COLS, FT_MODES, defH, SIZE_COLS, GAP, PERIODS, rangeOf, newItem, splitItems, renderBoard, ctxFor, reportsOf, logosFor, clientPeriods, validPeriod,
   persistClient: c => { persist(c, 'client'); autoPublish(c); },
-  persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), sharePage: (c, aid) => sharePage(c, aid), pushPage: (c, aid) => pushPage(c, aid), pagePushed: (c, aid) => pagePushed(c, aid), syncPushedPages: c => syncPushedPages(c), pageOf, shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
+  persistTeam: c => persist(c, 'team'), pushToClient: (c, it) => pushToClient(c, it), refreshShared: c => { autoPublish(c); republishPages(c); try{ republishFor(c); }catch(e){} }, sharePage: (c, aid) => sharePage(c, aid), pushPage: (c, aid) => pushPage(c, aid), pagePushed: (c, aid) => pagePushed(c, aid), syncPushedPages: c => syncPushedPages(c), pageOf, shareWidget: (c, it, p) => shareWidget(c, it, ownPeriod(it) || p), teamUrl: (c, t) => teamUrl(c, t), teamDefault: () => teamDefault(),
   share: (v, c) => share(v, c), regenerate: (v, c) => regenerate(v, c), openTemplates: c => openTemplates(c), brandPanel: (host, o) => brandPanel(host, o), datePanel: (host, c, R) => datePanel(host, c, R),
   redraw: () => { try{ draw(); }catch(e){} },
   clientItems: c => reportsOf(c).client.items.slice(),

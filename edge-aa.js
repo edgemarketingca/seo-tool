@@ -78,7 +78,19 @@ const vizOf = k => kindOf(k) === 'kpis' ? 'stat' : kindOf(k) === 'tables' ? 'tab
 const VIZ_ALL = ['stat', 'column', 'line', 'spark', 'pie', 'donut', 'map', 'area', 'bar', 'table'];
 const chanOf = c => { try{ return window.EDGE_OS && EDGE_OS.channels ? EDGE_OS.channels.forClient(c) : {}; }catch(e){ return {}; } };
 const connected = (s, c) => { if (!s || !s.chan) return true; const ch = chanOf(c); return [].concat(s.chan).some(x => ch[x]); };
-const srcLogo = (s, sz) => s && s.logo ? RA().logo(s.logo, sz || 14) : '<span class="aab-srcdot"></span>';
+/* Source icons: the official logo where there is one (Google products, the AI assistants side by side for AI
+   Visibility), else a drawn line icon (website forms: an inbox; insights & goals: a target), never a solid dot. */
+const SRC_SVG = {
+  forms: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13.5 6.4 6.6A2 2 0 0 1 8.3 5.2h7.4a2 2 0 0 1 1.9 1.4L20 13.5" stroke="#4F7BEF"/><path d="M4 13.5h4.2l1.4 2.4h4.8l1.4-2.4H20v4.3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" stroke="#F08A24"/></svg>',
+  insight: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.2" stroke="#7C5CFA"/><circle cx="12" cy="12" r="4.6" stroke="#F08A24"/><circle cx="12" cy="12" r="1.3" fill="#34A853" stroke="none"/></svg>'
+};
+const srcLogo = (s, sz) => {
+  sz = sz || 14;
+  if (s && s.k === 'aiv') return '<span class="aab-srcstack" style="--s:' + sz + 'px">' + ['ChatGPT', 'Perplexity', 'Gemini'].map(k => RA().logo(k, sz)).join('') + '</span>';
+  if (s && s.logo) return RA().logo(s.logo, sz);
+  const svg = s && SRC_SVG[s.k];
+  return svg ? '<span class="aab-srcsvg" style="width:' + sz + 'px;height:' + sz + 'px">' + svg + '</span>' : '<span class="aab-srcsvg" style="width:' + sz + 'px;height:' + sz + 'px">' + SRC_SVG.insight + '</span>';
+};
 
 /* ======================================================================
    WIDGET LIBRARY (AgencyAnalytics' insert popover)
@@ -283,6 +295,7 @@ function board(per){
   ED.B = A.renderBoard(host, Object.assign({mode: ED.mode, aa: true, bare: true, title: D().title, items: D().items, period: per, ctx: ED.ctx,
     editable: true, startEditing: !ED.preview, periods: periodsOf(), showDates: false, brand: D().brand, clientName: c.name, prevEls: ED.prevEls,
     onDuplicate: it => duplicate(it),
+    onContext: (it, e, x) => ctxMenu(it, e, x),
     onSplit: (it, spec) => breakApart(it, spec),
     pushed: team ? new Set(R.client.items.map(x => x.from).filter(Boolean)) : undefined,
     onPush: team && A.pushToClient ? it => A.pushToClient(c, it) : undefined,
@@ -339,15 +352,29 @@ function pages(){
    are reading as you scroll either way. While a glide runs the mark stays on the
    page you clicked, so it does not flicker through the pages in between. */
 function barBottom(){ const bar = ED.v && ED.v.querySelector('.aab-bar'); return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0; }
+/* sheet rectangles, measured once per frame for everything that asks in that frame */
+let sheetRs = null, sheetRf = 0, sheetY = -1;
+function sheetRects(){
+  if (sheetRs && sheetRf && sheetY === scrollY){ return sheetRs; }   /* rectangles are on screen: a scroll changes them */
+  sheetY = scrollY;
+  sheetRs = Array.from(ED.v.querySelectorAll('.rp-sheet')).map(s => ({s, r: s.getBoundingClientRect()}));
+  if (sheetRf) cancelAnimationFrame(sheetRf);
+  sheetRf = requestAnimationFrame(() => { sheetRs = null; sheetRf = 0; });
+  return sheetRs;
+}
 function sheetOf(el){
   if (!el) return null;
   const t = el.getBoundingClientRect().top + 1;
-  return Array.from(ED.v.querySelectorAll('.rp-sheet')).find(s => { const r = s.getBoundingClientRect(); return t >= r.top && t < r.bottom; }) || null;
+  const hit = sheetRects().find(x => t >= x.r.top && t < x.r.bottom);
+  return hit ? hit.s : null;
 }
 function pageEl(p){ return p.anchor ? ED.v.querySelector('.rp-w[data-id="' + p.anchor.id + '"]') : ED.v.querySelector('[data-grid] .rp-w'); }
-function pageTop(p){ const el = pageEl(p); if (!el) return null; const sh = sheetOf(el); return (sh || el).getBoundingClientRect().top; }
+function pageTop(p){ const el = pageEl(p); if (!el) return null; const t = el.getBoundingClientRect().top + 1; const hit = sheetRects().find(x => t >= x.r.top && t < x.r.bottom); return hit ? hit.r.top : t - 1; }
+let markedPg = -1;
 function markPage(i){
   const host = ED.v && ED.v.querySelector('[data-pages]'); if (!host) return;
+  if (i === markedPg && host.querySelector('.aab-pg.on[data-i="' + i + '"]')) return;   /* unchanged: touch nothing (no style work on every scroll frame) */
+  markedPg = i;
   let row = null;
   host.querySelectorAll('.aab-pg').forEach(x => { const on = +x.dataset.i === i; x.classList.toggle('on', on); if (on) row = x; });
   /* keep the marked page visible in a long Pages list */
@@ -531,6 +558,7 @@ function insertAt(after, anchor){
     items.push(it);
     saved(); apply({pin: it});
     Lib.sel = it.id; Lib.mark();
+    celebrate([it.id], true);
     FX().toast('Added: ' + A.W[k].t, 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
   }});
 }
@@ -545,6 +573,181 @@ function apply(opt){
 }
 /* Swap the report's widgets without breaking the board's hold on the list. */
 function setItems(list){ const a = D().items; a.splice(0, a.length, ...list); }
+/* ---------- Satisfying moments: a widget arrives with a pop and a little burst of sparks ---------- */
+function sparkle(el){
+  if (!el || RM() || !el.animate) return;
+  const r = el.getBoundingClientRect(); if (!r.width) return;
+  const cols = ['#7C5CFA', '#F08A24', '#30A46C', '#0090FF', '#FFC53D', '#E5484D'];
+  const cx = r.left + r.width / 2, cy = r.top + Math.min(r.height / 2, 120);
+  for (let i = 0; i < 14; i++){
+    const p = document.createElement('i'); p.className = 'aab-spark';
+    p.style.left = cx + 'px'; p.style.top = cy + 'px'; p.style.background = cols[i % cols.length];
+    document.body.appendChild(p);
+    const a = (i / 14) * Math.PI * 2 + Math.random() * .4, d = 46 + Math.random() * 58;
+    p.animate([{transform: 'translate(-50%,-50%) scale(1)', opacity: 1}, {transform: 'translate(calc(-50% + ' + Math.cos(a) * d + 'px), calc(-50% + ' + Math.sin(a) * d + 'px)) scale(.2)', opacity: 0}],
+      {duration: 560 + Math.random() * 260, easing: 'cubic-bezier(.15,.75,.3,1)'}).onfinish = () => p.remove();
+  }
+}
+function celebrate(ids, burst){
+  setTimeout(() => ids.forEach((id, k) => {
+    const el = ED.v && ED.v.querySelector('.rp-w[data-id="' + id + '"]'); if (!el) return;
+    el.classList.remove('aab-pop'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('aab-pop')));
+    setTimeout(() => el.classList.remove('aab-pop'), 900);
+    if (burst && k < 4) setTimeout(() => sparkle(el), 120 + k * 70);
+  }), 120);
+}
+/* the report's period changed: a light sweeps across the widgets while their new numbers arrive */
+function sweep(){
+  if (RM() || !ED.v) return;
+  const g = ED.v.querySelector('[data-grid]'); if (!g) return;
+  g.classList.remove('aab-sweep'); requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('aab-sweep')));
+  setTimeout(() => g.classList.remove('aab-sweep'), 1300);
+}
+/* ---------- Several widgets at once, right-click menu, groups, copy & paste ---------- */
+const msel = new Set();
+function markMsel(){
+  if (!ED.v) return;
+  ED.v.querySelectorAll('.rp-w').forEach(x => x.classList.toggle('aab-msel', msel.has(x.dataset.id) && msel.size > 1));
+}
+const CI = {
+  hide: '<svg viewBox="0 0 24 24" fill="none" stroke="#E5484D" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a14 14 0 0 1-3.1 4.3M6.6 6.6A14 14 0 0 0 2 12c1 2.5 5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  show: '<svg viewBox="0 0 24 24" fill="none" stroke="#30A46C" stroke-width="2" stroke-linecap="round"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  split: '<svg viewBox="0 0 24 24" fill="none" stroke="#7C5CFA" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="18" height="7.5" rx="2"/></svg>',
+  group: '<svg viewBox="0 0 24 24" fill="none" stroke="#3E63DD" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="2.5" width="19" height="19" rx="4" stroke-dasharray="3 3"/><rect x="6" y="6" width="5" height="5" rx="1.3"/><rect x="13" y="6" width="5" height="5" rx="1.3"/><rect x="6" y="13" width="12" height="5" rx="1.3"/></svg>',
+  ungroup: '<svg viewBox="0 0 24 24" fill="none" stroke="#F08A24" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="2.5" width="8" height="8" rx="2"/><rect x="13.5" y="13.5" width="8" height="8" rx="2"/><path d="M14 4h6v6M10 20H4v-6"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="#0090FF" stroke-width="2" stroke-linecap="round"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></svg>',
+  paste: '<svg viewBox="0 0 24 24" fill="none" stroke="#30A46C" stroke-width="2" stroke-linecap="round"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg>',
+  dup: '<svg viewBox="0 0 24 24" fill="none" stroke="#7C5CFA" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="13" height="13" rx="2.5"/><path d="M8 21h10.5a2.5 2.5 0 0 0 2.5-2.5V8M9.5 9.5h0"/><path d="M9.5 6.5v6M6.5 9.5h6"/></svg>'
+};
+const CLIP_KEY = 'edge.aab.clip.v1';
+const readClip = () => { try{ const c = JSON.parse(localStorage.getItem(CLIP_KEY) || 'null'); return c && Array.isArray(c.items) && c.items.length ? c : null; }catch(e){ return null; } };
+/* the widgets a right-click acts on: the selection, else the clicked widget's group, else the widget */
+function targetsOf(it){
+  const items = D().items;
+  if (msel.size > 1 && msel.has(it.id)) return items.filter(i => msel.has(i.id));
+  if (it.cfg && it.cfg.ug) return items.filter(i => i.cfg && i.cfg.ug === it.cfg.ug);
+  return [it];
+}
+function ctxMenu(it, e, x){
+  closeCtx();
+  const T = targetsOf(it), n = T.length, clip = readClip();
+  const allHid = T.every(i => i.cfg && i.cfg.pubHide);
+  const grp = n > 1 && T.every(i => i.cfg && i.cfg.part && i.cfg.grp && i.cfg.grp === T[0].cfg.grp) ? T[0].cfg.grp : '';
+  const inUg = T.some(i => i.cfg && i.cfg.ug), sameUg = n > 1 && T.every(i => i.cfg && i.cfg.ug && i.cfg.ug === T[0].cfg.ug);
+  const row = (k, ic, label, key) => '<button type="button" class="rp-ctx-i" role="menuitem" data-k="' + k + '">' + CI[ic] + '<span>' + label + '</span>' + (key ? '<span class="rp-ctx-k">' + key + '</span>' : '') + '</button>';
+  const what = n > 1 ? (sameUg ? 'this group' : n + ' widgets') : 'this widget';
+  let h = '<div class="rp-ctx-h">' + (n > 1 ? n + ' widgets' : esc(((it.cfg && it.cfg.title) || (RA().W[it.type] || {}).t || 'Widget'))) + '</div>';
+  h += row('pub', allHid ? 'show' : 'hide', allHid ? 'Show on shared links' : 'Hide from shared links');
+  h += '<hr>';
+  if (n === 1 && x && x.canSplit) h += row('split', 'split', 'Break apart into separate cards');
+  if (grp) h += row('regroup', 'group', 'Put back together as one widget');
+  if (n > 1 && !sameUg) h += row('group', 'group', 'Group ' + n + ' widgets', 'moves & copies together');
+  if (inUg) h += row('ungroup', 'ungroup', 'Break group');
+  h += '<hr>' + row('copy', 'copy', n > 1 ? 'Copy ' + (sameUg ? 'group' : n + ' widgets') : 'Copy widget', navigator.platform.indexOf('Mac') > -1 ? '⌘C' : 'Ctrl+C');
+  if (clip) h += row('paste', 'paste', 'Paste ' + (clip.items.length > 1 ? clip.items.length + ' widgets' : 'widget') + ' below', navigator.platform.indexOf('Mac') > -1 ? '⌘V' : 'Ctrl+V');
+  if (n === 1) h += row('dup', 'dup', 'Duplicate', navigator.platform.indexOf('Mac') > -1 ? '⌘D' : 'Ctrl+D');
+  const m = document.createElement('div'); m.className = 'rp-ctx'; m.setAttribute('role', 'menu'); m.innerHTML = h;
+  document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(e.clientX, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(e.clientY, innerHeight - m.offsetHeight - 8)) + 'px';
+  const away = ev => { if (!m.contains(ev.target)) closeCtx(); };
+  const esc1 = ev => { if (ev.key === 'Escape') closeCtx(); };
+  setTimeout(() => { addEventListener('pointerdown', away, true); addEventListener('keydown', esc1, true); addEventListener('scroll', closeCtx, true); }, 0);
+  closeCtx.off = () => { removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc1, true); removeEventListener('scroll', closeCtx, true); };
+  m.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-k]'); if (!b) return;
+    const k = b.dataset.k; closeCtx();
+    if (k === 'pub') setPub(T, !allHid);
+    else if (k === 'split') x.split();
+    else if (k === 'regroup') regroup(T);
+    else if (k === 'group') groupUp(T);
+    else if (k === 'ungroup') ungroup(T);
+    else if (k === 'copy') copyW(T);
+    else if (k === 'paste') pasteW(it);
+    else if (k === 'dup') duplicate(it);
+  });
+  const f = m.querySelector('[data-k]'); if (f) f.focus();
+}
+function closeCtx(){ document.querySelectorAll('.rp-ctx').forEach(m => m.remove()); if (closeCtx.off){ closeCtx.off(); closeCtx.off = null; } }
+function flashIds(ids, cls){
+  if (cls === 'aab-pop') return celebrate(ids, false);
+  setTimeout(() => ids.forEach(id => { const el = ED.v && ED.v.querySelector('.rp-w[data-id="' + id + '"]'); if (el){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 900); } }), 80);
+}
+function setPub(T, hide){
+  remember();
+  T.forEach(i => { const c = Object.assign({}, i.cfg || {}); if (hide) c.pubHide = true; else delete c.pubHide; i.cfg = c; });
+  saved(); apply();
+  flashIds(T.map(i => i.id), 'aab-pop');
+  FX().toast(hide ? (T.length > 1 ? T.length + ' widgets hidden' : 'Hidden') + ' from shared links (still here for you)' : 'Shows on shared links again', 'ok', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
+function groupUp(T){
+  remember();
+  const g = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  T.forEach(i => { i.cfg = Object.assign({}, i.cfg || {}, {ug: g}); });
+  saved(); apply(); msel.clear(); T.forEach(i => msel.add(i.id)); setTimeout(markMsel, 60);
+  flashIds(T.map(i => i.id), 'aab-pop');
+  FX().toast('Grouped ' + T.length + ' widgets: they move and copy together', 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
+function ungroup(T){
+  remember();
+  const gs = new Set(T.map(i => i.cfg && i.cfg.ug).filter(Boolean)), all = D().items.filter(i => i.cfg && gs.has(i.cfg.ug));
+  all.forEach(i => { const c = Object.assign({}, i.cfg); delete c.ug; i.cfg = c; });
+  saved(); apply(); msel.clear(); markMsel();
+  flashIds(all.map(i => i.id), 'aab-pop');
+  FX().toast('Group broken: ' + all.length + ' separate widgets', 'ok', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
+/* parts of one widget broken apart → that widget again, where they were */
+function regroup(T){
+  remember();
+  const items = D().items, A = RA();
+  const x0 = Math.min(...T.map(i => i.x || 0)), y0 = Math.min(...T.map(i => i.y || 0));
+  const x1 = Math.max(...T.map(i => (i.x || 0) + (i.cols || 6))), y1 = Math.max(...T.map(i => (i.y || 0) + (i.h || 200)));
+  const base = T.find(i => i.cfg.part === 'r') || T[0];
+  const cfg = Object.assign({}, base.cfg); delete cfg.part; delete cfg.grp; if (base.cfg.part !== 'r') delete cfg.title;
+  const whole = Object.assign(A.newItem(base.type), {cfg, x: x0, y: y0, cols: Math.min(12, x1 - x0), h: Math.max(160, y1 - y0), f2: 1});
+  whole.size = whole.cols >= 12 ? 'xl' : whole.cols >= 6 ? 'l' : whole.cols >= 4 ? 'm' : 's';
+  const at = items.indexOf(T[0]);
+  const ids = new Set(T.map(i => i.id));
+  for (let k = items.length - 1; k >= 0; k--) if (ids.has(items[k].id)) items.splice(k, 1);
+  items.splice(Math.max(0, Math.min(at, items.length)), 0, whole);
+  saved(); apply({pin: whole}); msel.clear(); markMsel();
+  celebrate([whole.id], true);
+  FX().toast('Put back together as one widget', 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
+/* Copy: the widgets (type, size, settings, places relative to each other), kept in this browser for any report.
+   Pasted into another client's report they show that client's numbers: widgets carry what to show, never whose. */
+function copyW(T){
+  const x0 = Math.min(...T.map(i => i.x || 0)), y0 = Math.min(...T.map(i => i.y || 0));
+  const clip = {v: 1, at: Date.now(), from: ED.c && ED.c.id, items: T.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x)).map(i => ({type: i.type, size: i.size, cols: i.cols, h: i.h, dx: (i.x || 0) - x0, dy: (i.y || 0) - y0, cfg: JSON.parse(JSON.stringify(i.cfg || {}))}))};
+  try{ localStorage.setItem(CLIP_KEY, JSON.stringify(clip)); }catch(e){ FX().toast('Couldn’t copy: this browser blocks storage', 'del'); return; }
+  flashIds(T.map(i => i.id), 'aab-copied');
+  FX().toast('Copied ' + (T.length > 1 ? T.length + ' widgets' : 'widget') + ' · paste into any report with Ctrl+V or right-click › Paste', 'ok');
+}
+function pasteW(after){
+  const clip = readClip(); if (!clip) { FX().toast('Nothing copied yet: right-click a widget › Copy', 'ok'); return; }
+  const A = RA(), items = D().items, GAP = A.GAP || 16;
+  remember();
+  let y = 0;
+  if (after) y = (after.y || 0) + (after.h || 0) + GAP;
+  else { const P = pageList(), on = ED.v && ED.v.querySelector('.aab-pg.on'), pg = P[on ? +on.dataset.i : P.length - 1] || P[P.length - 1]; y = pg ? Math.max(...pg.items.map(i => (i.y || 0) + (i.h || 0))) + GAP : 0; }
+  const blockH = Math.max(...clip.items.map(c => c.dy + (c.h || 200)));
+  items.forEach(i => { if ((i.y || 0) >= y) i.y = (i.y || 0) + blockH + GAP; });
+  const other = clip.from && ED.c && clip.from !== ED.c.id;
+  const gmap = {}, umap = {};
+  const made = clip.items.map(c => {
+    const it = A.newItem(c.type, c.size);
+    const cfg = JSON.parse(JSON.stringify(c.cfg || {}));
+    if (cfg.grp) cfg.grp = gmap[cfg.grp] || (gmap[cfg.grp] = 'g' + Math.random().toString(36).slice(2, 9));
+    if (cfg.ug) cfg.ug = umap[cfg.ug] || (umap[cfg.ug] = 'u' + Math.random().toString(36).slice(2, 9));
+    if (other) delete cfg.flt;   /* another client: its forms, pages and channels differ, so filters start fresh */
+    return Object.assign(it, {cfg, x: Math.max(0, Math.min(12 - (c.cols || 6), (c.dx || 0))), y: y + (c.dy || 0), cols: c.cols || A.SIZE_COLS[c.size] || 6, h: c.h || A.defH(it), f2: 1, __new: 1});
+  });
+  items.push(...made);
+  items.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  saved(); apply({pin: made[0]});
+  celebrate(made.map(i => i.id), true);
+  setTimeout(() => { const el = ED.v && ED.v.querySelector('.rp-w[data-id="' + made[0].id + '"]'); if (el) el.scrollIntoView({block: 'center', behavior: RM() ? 'auto' : 'smooth'}); }, 160);
+  FX().toast('Pasted ' + (made.length > 1 ? made.length + ' widgets' : 'widget') + (other ? ': showing this client’s numbers' : ''), 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
+}
 /* Break apart: the widget's boxes (and the rest) become widgets of their own, where it was; Ctrl+Z puts it back */
 function breakApart(it, spec){
   const A = RA(); if (!A || !A.splitItems) return;
@@ -620,19 +823,29 @@ function setMode(pv){
     root.classList.toggle('preview', pv);
     if (ED.B && ED.B.setEditing) ED.B.setEditing(!pv);
     const plus = v.querySelector('.aab-plus'); if (plus) plus.classList.remove('on');
-    fabOn(pv && ED.tab === 'design');
+    fabOn(ED.tab === 'design');
     if (!pv){ const lib = v.querySelector('[data-lib]'); if (lib && !lib.hidden) Lib.mount(); }
     fitZoom();
   });
 }
 
+/* The round button at the bottom right: "Edit report" while you look at the report, "Save" while you edit it. */
 function fabOn(on){
   const root = ED.v && ED.v.querySelector('.aab'); if (!root) return;
   let fab = root.querySelector('[data-fab]');
-  if (on && !fab){
-    fab = document.createElement('button'); fab.type = 'button'; fab.className = 'aab-fab'; fab.dataset.fab = ''; fab.title = 'Edit this report (E)';
-    fab.innerHTML = I.pencil + '<span>Edit report</span>'; fab.addEventListener('click', () => setMode(false)); root.appendChild(fab);
-  } else if (!on && fab){ fab.removeAttribute('data-fab'); fab.classList.add('out'); setTimeout(() => fab.remove(), 220); }
+  if (!on){ if (fab){ fab.removeAttribute('data-fab'); fab.classList.add('out'); setTimeout(() => fab.remove(), 220); } return; }
+  const edit = !ED.preview;
+  if (!fab){
+    fab = document.createElement('button'); fab.type = 'button'; fab.className = 'aab-fab'; fab.dataset.fab = '';
+    fab.addEventListener('click', () => { if (ED.preview) setMode(false); else doSave(fab); });
+    root.appendChild(fab);
+  }
+  if (fab.dataset.st === (edit ? 'save' : 'edit')) return;
+  fab.dataset.st = edit ? 'save' : 'edit';
+  fab.classList.toggle('save', edit);
+  fab.title = edit ? 'Save the report and see it as the client will (Ctrl+S)' : 'Edit this report (E)';
+  fab.innerHTML = '<span class="aab-sv-i">' + (edit ? I.check : I.pencil) + '</span><span class="aab-sv-t">' + (edit ? 'Save' : 'Edit report') + '</span>';
+  fab.classList.remove('flip'); requestAnimationFrame(() => requestAnimationFrame(() => fab.classList.add('flip')));
 }
 /* ---------- Save: the button answers, the sheet shines, the report turns to what the client sees ---------- */
 function doSave(btn){
@@ -689,7 +902,7 @@ function wire(per, periods, plabel){
   v.querySelector('[data-prev]').addEventListener('click', () => setMode(true));
   v.querySelector('[data-edit2]').addEventListener('click', () => setMode(false));
   const sv = v.querySelector('[data-save]'); if (sv) sv.addEventListener('click', e => doSave(e.currentTarget));
-  if (ED.preview) fabOn(true);
+  fabOn(ED.tab === 'design');
   stamp();
   const lt = v.querySelector('[data-libt]'); if (lt) lt.addEventListener('click', () => glideSheet(() => { libOpen(!libOpen()); lt.classList.toggle('on', libOpen()); const a = v.querySelector('[data-lib]'); if (a) a.hidden = !libOpen(); v.querySelector('.aab-body').classList.toggle('has-lib', libOpen()); if (libOpen()) Lib.mount(); fitZoom(); }));
   v.querySelector('[data-setup]').addEventListener('click', () => {
@@ -710,7 +923,7 @@ function wire(per, periods, plabel){
       pb.innerHTML = I.cal + esc(plabel(p)) + ' <span class="car">▾</span>';
       const mo = v.querySelector('[data-month]'); if (mo) mo.textContent = monthLabel(A.rangeOf(p));
       if (ED.B && ED.B.setPeriod) ED.B.setPeriod(p); else re();
-      pages(); Lib.mark();
+      pages(); Lib.mark(); sweep();
       FX().toast('Showing ' + plabel(p).toLowerCase(), 'sync');
     });
     setTimeout(() => document.addEventListener('mousedown', awayMenu, true), 0);
@@ -745,11 +958,18 @@ document.addEventListener('keydown', e => {
   if (mod && (k === 'z' || k === 'Z')){ e.preventDefault(); if (!ED.preview) undo(e.shiftKey ? 1 : -1); return; }
   if (mod && (k === 'y' || k === 'Y')){ e.preventDefault(); if (!ED.preview) undo(1); return; }
   if (mod && (k === 's' || k === 'S')){ e.preventDefault(); const b = ED.v.querySelector('[data-save]'); if (b && !ED.preview) doSave(b); else { persistDoc(RA()); stamp(true); FX().toast('Report saved', 'ok'); } return; }
+  if (mod && (k === 'c' || k === 'C') && !ED.preview && !String(window.getSelection && getSelection()).trim()){
+    const ids = msel.size > 1 ? Array.from(msel) : (Lib.sel ? [Lib.sel] : []);
+    const T0 = D().items.filter(i => ids.indexOf(i.id) > -1);
+    if (T0.length){ e.preventDefault(); copyW(T0.length === 1 ? targetsOf(T0[0]) : T0); return; }
+  }
+  if (mod && (k === 'v' || k === 'V') && !ED.preview && readClip()){ e.preventDefault(); pasteW(Lib.sel ? D().items.find(i => i.id === Lib.sel) : null); return; }
   if (mod || e.altKey) { if (!(mod && (k === 'd' || k === 'D'))) return; }
   if (!mod && (k === 'p' || k === 'P') && !ED.preview){ e.preventDefault(); setMode(true); return; }
   if (!mod && (k === 'e' || k === 'E') && ED.preview){ e.preventDefault(); setMode(false); return; }
   if (ED.preview) return;
   const it = Lib.sel && D().items.find(i => i.id === Lib.sel);
+  if (k === 'Escape' && msel.size){ msel.clear(); markMsel(); }
   if (k === 'Escape' && Lib.sel){ Lib.sel = ''; if (Lib.tab === 'sel') Lib.tab = 'add'; Lib.mount(); return; }
   if (!it) return;
   if (mod && (k === 'd' || k === 'D')){ e.preventDefault(); duplicate(it); return; }
@@ -981,6 +1201,7 @@ const Lib = {
     items.push(it);
     saved(); apply({pin: it});
     this.sel = it.id; this.mark();
+    celebrate([it.id], true);
     FX().toast('Added: ' + A.W[k].t, 'add', {label: 'Undo', key: 'Ctrl+Z', fn: () => undo(-1)});
   },
   add(k){ this.place(k); },
@@ -1029,8 +1250,28 @@ const Lib = {
     sheet.addEventListener('click', e => {
       if (ED.preview) return;
       if (e.target.closest('button,select,input,textarea,a,label,[contenteditable=true],.rp-rz,.rp-form')) return;
-      const w = e.target.closest('.rp-w'); if (!w) { if (this.sel){ this.sel = ''; if (this.tab === 'sel') this.tab = 'add'; this.mount(); } return; }
+      const w = e.target.closest('.rp-w'); if (!w) { msel.clear(); if (this.sel){ this.sel = ''; if (this.tab === 'sel') this.tab = 'add'; this.mount(); } return; }
+      /* Shift- or Ctrl/Cmd-click: select several widgets (then right-click to group, copy, hide…) */
+      if (e.shiftKey || e.metaKey || e.ctrlKey){ if (!msel.size && this.sel) msel.add(this.sel); msel.has(w.dataset.id) ? msel.delete(w.dataset.id) : msel.add(w.dataset.id); markMsel(); return; }
+      msel.clear();
+      const it0 = D().items.find(i => i.id === w.dataset.id);
+      if (it0 && it0.cfg && it0.cfg.ug) D().items.forEach(i => { if (i.cfg && i.cfg.ug === it0.cfg.ug) msel.add(i.id); });   /* a click on a grouped widget selects its group */
+      markMsel();
       this.select(w.dataset.id);
+    });
+    /* right-click on the page, not on a widget: paste what you copied (from this report or any other) */
+    sheet.addEventListener('contextmenu', e => {
+      if (ED.preview || e.target.closest('.rp-w, input, textarea, select')) return;
+      const clip = readClip(); if (!clip) return;
+      e.preventDefault(); closeCtx();
+      const m = document.createElement('div'); m.className = 'rp-ctx'; m.setAttribute('role', 'menu');
+      m.innerHTML = '<div class="rp-ctx-h">This page</div><button type="button" class="rp-ctx-i" role="menuitem" data-k="paste">' + CI.paste + '<span>Paste ' + (clip.items.length > 1 ? clip.items.length + ' widgets' : 'widget') + ' here</span><span class="rp-ctx-k">' + (navigator.platform.indexOf('Mac') > -1 ? '⌘V' : 'Ctrl+V') + '</span></button>';
+      document.body.appendChild(m);
+      m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+      const away = ev => { if (!m.contains(ev.target)) closeCtx(); };
+      setTimeout(() => addEventListener('pointerdown', away, true), 0);
+      closeCtx.off = () => removeEventListener('pointerdown', away, true);
+      m.querySelector('[data-k]').addEventListener('click', () => { closeCtx(); pasteW(null); });
     });
   },
   select(id){
@@ -1072,7 +1313,7 @@ const Lib = {
         else if (Array.isArray(v) ? v.length : String(v || '').trim()) nf[k] = v; else delete nf[k];
         if (Object.keys(nf).length) cfg.flt = nf; else delete cfg.flt;
         const lb = this.host() && this.host().querySelector('[data-lb]'), top = lb ? lb.scrollTop : 0;
-        saved(); apply();
+        saved(); apply(); celebrate([it.id], false);   /* the filtered widget answers with a pop */
         this.paintFilter(host, it, def);
         setTimeout(() => { const lb2 = this.host() && this.host().querySelector('[data-lb]'); if (lb2) lb2.scrollTop = top; }, 0);
       };
@@ -1107,7 +1348,7 @@ const Lib = {
     box.innerHTML = '<div class="aab-sh2">' + (s ? srcLogo(s, 22) : '<span class="aab-vz">' + (VIZ[f.now] || VIZ.stat) + '</span>') + '<div><b>' + esc(title) + '</b><small>' + esc(s ? s.l : it.type === 'aa' ? 'Imported from AgencyAnalytics' : 'Text and media') + '</small></div></div>' +
       '<div class="aab-pp-l">Format</div><div class="aab-fmt">' + VIZ_ALL.map(v => { const ok = f.list.indexOf(v) > -1; return '<button type="button" data-v="' + v + '" class="' + (v === f.now ? 'on' : '') + '"' + (ok ? '' : ' disabled') + ' title="' + esc(ok ? name(v) : VIZ_NAME[v] + ' doesn’t fit this widget’s data') + '">' + VIZ[v] + '<small>' + VIZ_NAME[v] + '</small></button>'; }).join('') + '</div>' +
       (f.list.length < 2 ? '<p class="aab-lnote">This widget comes in one format.</p>' : '') +
-      (dated ? '<div class="aab-pp-l">Period</div><div class="aab-lk sz aab-per">' + [['', 'Follow report'], ['lastMonth', 'Last month'], ['thisMonth', 'This month'], ['30', '30 days']].map(z => '<button type="button" data-per="' + z[0] + '"' + (ownP === z[0] ? ' class="on"' : '') + '>' + z[1] + '</button>').join('') + '</div>' +
+      (false && dated ? '<div class="aab-pp-l">Period</div><div class="aab-lk sz aab-per">' + [['', 'Follow report'], ['lastMonth', 'Last month'], ['thisMonth', 'This month'], ['30', '30 days']].map(z => '<button type="button" data-per="' + z[0] + '"' + (ownP === z[0] ? ' class="on"' : '') + '>' + z[1] + '</button>').join('') + '</div>' +
         '<select class="aab-persel" data-persel aria-label="Other periods"><option value="">More periods…</option>' + A.PERIODS.map(x => '<option value="' + x[0] + '"' + (ownP === x[0] ? ' selected' : '') + '>Always ' + esc(x[1].toLowerCase()) + '</option>').join('') + '</select>' +
         '<p class="aab-lnote">' + (ownP ? 'This widget always shows <b>' + esc(A.rangeOf(ownP).label.toLowerCase()) + '</b> (' + esc(A.rangeOf(ownP).text) + '), whatever the report is on. Its Share link moves on by itself' + (ownP === 'lastMonth' ? ': next month it shows the month just ended, with the same link.' : '.') : 'Uses the report’s dates. Pick <b>Last month</b> to keep it on the month just ended: a copied Share link then moves on by itself each month.') + '</p>' : '') +
       (it.type === 'forms_table' && A.FT_COLS ? '<div class="aab-pp-l">Columns <small class="aab-ftc-n">what the client sees</small></div><div class="aab-ftc">' + A.FT_COLS.map(col => {
@@ -1121,7 +1362,7 @@ const Lib = {
       (def.d ? '<div class="aab-pp-l">About</div><p class="aab-lnote">' + esc(def.d) + '</p>' : '') +
       '<div class="aab-lacts"><button type="button" class="aab-b" data-ren>Rename' + (def.form ? ' / edit' : '') + '</button><button type="button" class="aab-b" data-dup>' + I.copy + 'Duplicate</button><button type="button" class="aab-b bad" data-del>Remove</button></div>';
     if (box.querySelector('[data-flt]')) this.paintFilter(box.querySelector('[data-flt]'), it, def);
-    box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { if (!b.disabled && setFormat(it, b.dataset.v)){ FX().toast('Now showing as ' + VIZ_NAME[b.dataset.v].toLowerCase(), 'ok'); setTimeout(() => { this.mount(); const el = ED.v.querySelector('.rp-w[data-id="' + it.id + '"]'); if (el) FX().flash(el); }, 60); } }));
+    box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { if (!b.disabled && setFormat(it, b.dataset.v)){ FX().toast('Now showing as ' + VIZ_NAME[b.dataset.v].toLowerCase(), 'ok'); setTimeout(() => { this.mount(); celebrate([it.id], false); }, 60); } }));
     const setPer = v => { if ((v || '') === ownP) return; remember(); it.cfg = Object.assign({}, it.cfg); if (v && A.validPeriod(v)) it.cfg.period = v; else delete it.cfg.period; saved(); apply(); FX().toast(v ? 'This widget now always shows ' + A.rangeOf(v).label.toLowerCase() : 'This widget follows the report’s dates again', 'ok'); setTimeout(() => this.mount(), 60); };
     box.querySelectorAll('[data-ftc]').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.ftc, m = b.dataset.m, cur = (it.cfg && it.cfg.cols && it.cfg.cols[k]) || 'full'; if (m === cur) return;
@@ -1300,6 +1541,22 @@ html body .aab.preview .aab-body.has-lib{grid-template-columns:200px minmax(0,1f
 .aab-zoom .aab-zl:hover{background:var(--ln2);color:var(--ink)}
 body:not(.aab-on) .aab-zoom{display:none !important}
 .aab-fab.out{animation:aabFabOut .2s ease-in forwards}
+.rp-w.aab-pop{animation:aabPop .62s cubic-bezier(.34,1.56,.64,1)}
+.aab-spark{position:fixed;z-index:10060;width:7px;height:7px;border-radius:50%;pointer-events:none;box-shadow:0 0 6px currentColor}
+[data-grid].aab-sweep > .rp-w:not(.sec)::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,transparent 30%,rgba(124,92,250,.10) 46%,rgba(255,255,255,.55) 50%,rgba(240,138,36,.08) 54%,transparent 70%);background-size:250% 100%;animation:aabSweep 1.15s ease-out both}
+@keyframes aabSweep{from{background-position:120% 0}to{background-position:-30% 0}}
+@media (prefers-reduced-motion:reduce){.rp-w.aab-pop,.rp-w.aab-copied,[data-grid].aab-sweep > .rp-w::after{animation:none}}
+@keyframes aabPop{0%{transform:scale(.96);box-shadow:0 0 0 0 rgba(124,92,250,.45)}55%{transform:scale(1.012);box-shadow:0 0 0 10px rgba(124,92,250,0)}100%{transform:none}}
+.rp-w.aab-copied{animation:aabCopied .7s ease}
+@keyframes aabCopied{0%{box-shadow:0 0 0 0 rgba(0,144,255,.5)}100%{box-shadow:0 0 0 14px rgba(0,144,255,0)}}
+.aab-srcsvg{display:inline-flex;flex:none}.aab-srcsvg svg{width:100%;height:100%}
+.aab-srcstack{display:inline-flex;flex:none}.aab-srcstack img{border-radius:50%;box-shadow:0 0 0 1.5px #fff;background:#fff}.aab-srcstack img+img{margin-left:calc(var(--s) * -.38)}
+.aab-fab.save{background:linear-gradient(135deg,#1d1c1a,#3a3631)}
+.aab-fab.flip{animation:aabFabFlip .38s cubic-bezier(.34,1.56,.64,1)}
+@keyframes aabFabFlip{0%{transform:scale(.86) rotateX(55deg);opacity:.4}100%{transform:none;opacity:1}}
+.aab-fab.busy{opacity:.85;pointer-events:none}
+.aab-fab.done .aab-sv-i{animation:aabFabTick .5s ease}
+@keyframes aabFabTick{0%{transform:scale(.4) rotate(-30deg)}60%{transform:scale(1.35)}100%{transform:none}}
 @keyframes aabFabOut{to{opacity:0;transform:translateY(12px) scale(.92)}}
 /* save: a light sweeps across every page */
 .aab-sheet.aab-shine .rp-sheet{animation:aabRing 1s ease-out}

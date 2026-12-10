@@ -89,7 +89,8 @@ function visibleMain(){
 }
 function settle(el){
   if (!el || RM.matches) return;
-  el.classList.remove('calm-enter'); void el.offsetWidth; el.classList.add('calm-enter');
+  if (document.body.classList.contains('aab-on')) return;   /* the report editor moves on its own; replaying an entrance over a whole report made it stutter */
+  el.classList.remove('calm-enter'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('calm-enter')));
   clearTimeout(el._calmT); el._calmT = setTimeout(() => el.classList.remove('calm-enter'), 520);
 }
 function stagger(container, max){
@@ -268,9 +269,16 @@ const watchOverlays = safe(() => {
 });
 
 /* ------------------------------------------- top bars lift on scroll */
+/* once per frame, and only when the answer changes (it ran a page-wide search on every scroll event) */
+let scrolledNow = null, scrollQ = false;
 const onScroll = safe(() => {
-  const y = window.scrollY || document.documentElement.scrollTop || 0;
-  document.querySelectorAll('.topbar').forEach(tb => tb.classList.toggle('calm-scrolled', y > 6));
+  if (scrollQ) return; scrollQ = true;
+  requestAnimationFrame(() => {
+    scrollQ = false;
+    const on = (window.scrollY || document.documentElement.scrollTop || 0) > 6;
+    if (on === scrolledNow) return; scrolledNow = on;
+    document.querySelectorAll('.topbar').forEach(tb => tb.classList.toggle('calm-scrolled', on));
+  });
 });
 window.addEventListener('scroll', onScroll, {passive:true});
 document.addEventListener('scroll', safe(e => {

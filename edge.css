@@ -4345,3 +4345,9 @@ textarea.eds-in{height:auto;min-height:84px;padding:10px 13px;resize:vertical;li
 .eds-scard.picked{border-color:var(--orange,#E87722) !important;box-shadow:0 0 0 3px rgba(232,119,34,.18),var(--sh) !important}
 .eds-scard.picked .eds-pk{border-color:var(--orange,#E87722);background:var(--orange,#E87722) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/14px no-repeat}
 @media (prefers-reduced-motion:reduce){.eds-chips button.eds-zone,.eds-chips button.eds-gulp{animation:none}.eds-ghost{transition:none}}
+
+/* No accidental highlighting: dragging, double-clicking or clicking around the tool never paints text blue.
+   Text stays selectable where you type (fields, editors) and in places marked .selectable. */
+html body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html body :is(input,textarea,select,[contenteditable="true"],[contenteditable="true"] *,[contenteditable=""],.selectable,.selectable *,pre,code){-webkit-user-select:text;user-select:text}
+html body ::selection{background:rgba(124,92,250,.18)}
