@@ -1562,7 +1562,7 @@ const FS_JOB = /career|\bjobs?\b|employment|resum[eé]|r[ée]sum[ée]|apply now|
 const FS_MSG = /message|comment|question|description|details|notes|additional|inquiry|enquiry|how can we help|tell us|scope of work/i;
 const fsIsJob = r => FS_JOB.test(String(r.form || ''));
 function fsIsTest(r, domain){
-  if (r.test != null) return !!r.test;
+  if (r.test) return true;   /* the tracker's flag, or our own rules below: either one makes it a test */
   const f = r.fields || {}, vals = [r.name, r.email, r.company, r.message].concat(Object.values(f)).map(v => String(v == null ? '' : v));
   if (vals.some(v => /@edgemarketing\.ca\b/i.test(v))) return true;
   const em = String(r.email || '').toLowerCase().split('@')[1] || '', d = String(domain || '').toLowerCase().replace(/^www\./, '');
@@ -3381,7 +3381,9 @@ const fxSecretOk = s => /^[a-f0-9]{32}$/.test(String(s || ''));
 /* Every widget that lists form submissions (website and Easyleads). */
 const FX_TYPES = /^(forms|easyleads_forms|forms_[a-z_]+|el_[a-z_]+)$/;
 /* Form widgets never get smaller than this on a report, older reports included: [height px, columns]. */
-const FX_MIN = {forms: [1150, 12], easyleads_forms: [1150, 12], forms_inbox: [1180, 12], forms_table: [900, 12], forms_latest: [600, 6], forms_kpi: [240, 3], forms_rate: [420, 4], forms_heatmap: [400, 6], el_kpi: [240, 3], el_channels: [460, 4], el_trend: [380, 6], el_forms: [340, 4], el_location: [340, 4], el_inbox: [1180, 12]};
+/* Widgets whose height always follows what they show (every row of the table, never a scroll box inside): type → smallest height. */
+const FIT_ALWAYS = {forms_table: 260};
+const FX_MIN = {forms: [1150, 12], easyleads_forms: [1150, 12], forms_inbox: [1180, 12], forms_table: [260, 12], forms_latest: [600, 6], forms_kpi: [240, 3], forms_rate: [420, 4], forms_heatmap: [400, 6], el_kpi: [240, 3], el_channels: [460, 4], el_trend: [380, 6], el_forms: [340, 4], el_location: [340, 4], el_inbox: [1180, 12]};
 /* The link secret when this report's form widgets let the client click into submissions. */
 const fxSharedCs = items => { const it = (items || []).find(i => FX_TYPES.test(i.type) && i.cfg && i.cfg.contacts && fxSecretOk(i.cfg.cs)); return it ? it.cfg.cs : ''; };
 /* The client report's one setting for all its form widgets: let the client click into submissions on their link
@@ -3720,7 +3722,7 @@ render(h, ctx, w, D){
     h.innerHTML = '<div class="rp-ft">' +
       '<div class="rp-kpis">' + tiles.join('') + '</div>' +
       (canHide && (hidRows.length || showHid) ? '<div class="rp-ft-bar"><button type="button" class="rp-fx-hidt' + (showHid ? ' on' : '') + '" data-hidt>' + (showHid ? '← Back to the table' : fmt(hidRows.length) + ' hidden · show') + '</button></div>' : '') +
-      (list.length ? '<div class="rp-ft-wrap"' + (w && w.h ? ' style="max-height:' + Math.max(260, w.h - 330) + 'px"' : '') + '><table class="rp-ft-t"><thead><tr>' + cols.map(headOf).join('') + (canHide ? '<th class="rp-ft-act"></th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table></div>'
+      (list.length ? '<div class="rp-ft-wrap"><table class="rp-ft-t"><thead><tr>' + cols.map(headOf).join('') + (canHide ? '<th class="rp-ft-act"></th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table></div>'
         : '<div class="rp-ft-empty">' + (showHid ? 'Nothing hidden in ' : 'No form submissions in ') + esc((ctx.R.label || 'this period').toLowerCase()) + '.</div>') +
       '<p class="aiv-foot">' + fmt(cur.length) + ' submission' + (cur.length === 1 ? '' : 's') + ', ' + esc(ctx.R.text || '') + ', newest first. ' +
       (team ? 'You see every column in full; “Client:” marks what the client sees (pick it under Columns in the Selected panel). Names and contact details reach a client’s link only when “Show who sent each form” is on in this widget’s Share, or “Let the client click into form submissions” in the client report.' : det ? 'Contact details are shared on this report by EDGE Marketing.' : 'Names and contact details aren’t shown on this report.') + '</p></div>';
@@ -5424,6 +5426,12 @@ function renderBoard(root, o){
         const pad = parseFloat(getComputedStyle(body).paddingBottom) || 0;
         const need = Math.ceil((el.offsetHeight - body.clientHeight + bottom + pad + 6) / SNAP) * SNAP;
         const kpi = !!body.querySelector('.rp-kpis') || !!(W[it.type] && W[it.type].grow);
+        if (FIT_ALWAYS[it.type] && !(it.cfg && it.cfg.part && it.cfg.part !== 'r')){   /* grows (and shrinks) to show every row, never scrolls inside */
+          const fh = Math.max(FIT_ALWAYS[it.type], Math.min(20000, need));
+          if (Math.abs(fh - it.h) >= SNAP){ it.h = fh; changed = true; }
+          if (!it.af){ it.af = 1; changed = true; }
+          delete it.rf; return;
+        }
         if (it.rf){   /* a widget the hidden-report bug had squashed: fit it to what it shows, once, either way */
           delete it.rf; it.af = 1; changed = true;
           if (!body.querySelector('.rp-chwrap.fill') && !body.querySelector('.aiv-scroll')){ const rh = Math.max(120, Math.min(4000, need)); if (Math.abs(rh - it.h) >= SNAP) it.h = rh; }
